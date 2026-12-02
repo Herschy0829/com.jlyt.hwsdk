@@ -13,7 +13,7 @@ namespace Jlyt.HwAds.Platform
     {
         // ---------- native entry points (must match HwAdsInterface.m) ----------
 
-        [DllImport("__Internal")] static extern void initHwSDK(int serverURL);
+        [DllImport("__Internal")] static extern void initHwSDK(int serverURL, bool isFirebase, bool isABTestOpen, bool isMerge);
         [DllImport("__Internal")] static extern void showHwInterAd();
         [DllImport("__Internal")] static extern bool isHwInterAdLoaded();
         [DllImport("__Internal")] static extern void showHwRewardAd(string rewardTag);
@@ -32,7 +32,7 @@ namespace Jlyt.HwAds.Platform
         {
             _cfg = cfg;
             HwAdsIosHost.EnsureCreated();
-            initHwSDK(cfg.gameBrainIdIos);
+            initHwSDK(cfg.gameBrainIdIos, cfg.useFirebase, cfg.abTestOpen, cfg.isMergeProduct);
         }
 
         public void SetUserId(string userId)

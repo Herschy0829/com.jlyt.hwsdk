@@ -1,5 +1,6 @@
 #if UNITY_IOS && !UNITY_EDITOR
 using System;
+using System.Globalization;
 using UnityEngine;
 
 namespace Jlyt.HwAds.Platform
@@ -43,9 +44,52 @@ namespace Jlyt.HwAds.Platform
         public void InterCallBack(string msg)
         {
             Debug.Log("[Jlyt.HwAds] receive inter callback msg:" + msg);
+            bool ok = !string.Equals(msg, "false", StringComparison.OrdinalIgnoreCase);
             Action<bool> cb = s_InterCallback;
             s_InterCallback = null;
-            cb?.Invoke(true);
+            cb?.Invoke(ok);
+        }
+
+        // ---------- 9.8.83 native diagnostics (impression revenue / error codes) ----------
+
+        public void RewardRevenue(string msg) => ReportRevenue(HwAdsAdType.Rewarded, msg);
+        public void InterRevenue(string msg) => ReportRevenue(HwAdsAdType.Interstitial, msg);
+        public void RewardFail(string msg) => ReportFailure(HwAdsAdType.Rewarded, msg);
+        public void InterFail(string msg) => ReportFailure(HwAdsAdType.Interstitial, msg);
+
+        static void ReportRevenue(HwAdsAdType adType, string msg)
+        {
+            if (double.TryParse(msg, NumberStyles.Float, CultureInfo.InvariantCulture, out double revenue))
+            {
+                HwAdsSdk.Instance.ReportAdRevenue(adType, revenue);
+            }
+            else
+            {
+                Debug.LogWarning("[Jlyt.HwAds] unparseable revenue payload: " + msg);
+            }
+        }
+
+        static void ReportFailure(HwAdsAdType adType, string msg)
+        {
+            HwAdsAdStage stage = HwAdsAdStage.Load;
+            int code = -1;
+            string[] parts = (msg ?? string.Empty).Split('|');
+            if (parts.Length > 0)
+            {
+                switch (parts[0])
+                {
+                    case "show": stage = HwAdsAdStage.Show; break;
+                    case "playback": stage = HwAdsAdStage.Playback; break;
+                    default: stage = HwAdsAdStage.Load; break;
+                }
+            }
+
+            if (parts.Length > 1)
+            {
+                int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out code);
+            }
+
+            HwAdsSdk.Instance.ReportAdFailure(adType, stage, code, "native error code " + code);
         }
 
         void OnDestroy()

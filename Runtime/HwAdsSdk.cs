@@ -63,6 +63,56 @@ namespace Jlyt.HwAds
             if (Ready()) _platform.SetUserId(userId);
         }
 
+        // --------------------------------------------------- native diagnostics
+
+        /// <summary>
+        /// Impression-level revenue reported by the native SDK. Raised on the Unity main thread.
+        /// Android 9.8.82+ / iOS 9.8.83+ (older native SDKs simply never raise it).
+        /// </summary>
+        public event Action<HwAdsAdRevenue> AdRevenuePaid;
+
+        /// <summary>
+        /// Structured failure reported by the native SDK (load / show / playback).
+        /// Raised on the Unity main thread; error codes are defined by the native SDK.
+        /// </summary>
+        public event Action<HwAdsAdError> AdFailed;
+
+        internal void ReportAdRevenue(HwAdsAdType adType, double revenue)
+        {
+            var handler = AdRevenuePaid;
+            if (handler == null)
+            {
+                return;
+            }
+
+            try
+            {
+                handler(new HwAdsAdRevenue(adType, revenue));
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+        }
+
+        internal void ReportAdFailure(HwAdsAdType adType, HwAdsAdStage stage, int errorCode, string message)
+        {
+            var handler = AdFailed;
+            if (handler == null)
+            {
+                return;
+            }
+
+            try
+            {
+                handler(new HwAdsAdError(adType, stage, errorCode, message));
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+        }
+
         // -------------------------------------------------------------- reward
 
         public bool IsRewardReady

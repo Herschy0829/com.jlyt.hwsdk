@@ -113,12 +113,29 @@ namespace Jlyt.HwAds.Platform
             }
 
             void onRewardedVideoLoadSuccess() { }
-            void onRewardedVideoLoadFailure() { }
+
+            void onRewardedVideoLoadFailure()
+            {
+                HwAdsMainThread.Post(() => HwAdsSdk.Instance.ReportAdFailure(
+                    HwAdsAdType.Rewarded, HwAdsAdStage.Load, -1, "rewarded load failed"));
+            }
+
+            // 9.8.82+ default method carrying the native error code/message.
+            void onRewardedVideoLoadFailure(int errorCode, string errorMessage)
+            {
+                int code = errorCode;
+                string message = errorMessage;
+                HwAdsMainThread.Post(() => HwAdsSdk.Instance.ReportAdFailure(
+                    HwAdsAdType.Rewarded, HwAdsAdStage.Load, code, message));
+            }
+
             void onRewardedVideoStarted() { }
 
             void onRewardedVideoPlaybackError()
             {
                 _hasReward = false;
+                HwAdsMainThread.Post(() => HwAdsSdk.Instance.ReportAdFailure(
+                    HwAdsAdType.Rewarded, HwAdsAdStage.Playback, -1, "rewarded playback error"));
             }
 
             void onRewardedVideoClicked() { }
@@ -133,6 +150,13 @@ namespace Jlyt.HwAds.Platform
             {
                 _hasReward = true;
             }
+
+            // Abstract on the Java listener since 9.8.68; must be implemented or the proxy throws.
+            void onAdRevenuePaid(double revenue)
+            {
+                double value = revenue;
+                HwAdsMainThread.Post(() => HwAdsSdk.Instance.ReportAdRevenue(HwAdsAdType.Rewarded, value));
+            }
         }
 
         sealed class HwAndroidInterstitialProxy : AndroidJavaProxy
@@ -145,13 +169,25 @@ namespace Jlyt.HwAds.Platform
             }
 
             void onInterstitialLoaded() { }
-            void onInterstitialFailed() { }
             void onInterstitialShown() { }
             void onInterstitialClicked() { }
+
+            void onInterstitialFailed()
+            {
+                HwAdsMainThread.Post(() => HwAdsSdk.Instance.ReportAdFailure(
+                    HwAdsAdType.Interstitial, HwAdsAdStage.Load, -1, "interstitial load failed"));
+            }
 
             void onInterstitialDismissed(bool var1)
             {
                 HwAdsMainThread.Post(() => _closed?.Invoke(true));
+            }
+
+            // Abstract on the Java listener; must be implemented or the proxy throws.
+            void onAdRevenuePaid(double revenue)
+            {
+                double value = revenue;
+                HwAdsMainThread.Post(() => HwAdsSdk.Instance.ReportAdRevenue(HwAdsAdType.Interstitial, value));
             }
         }
     }

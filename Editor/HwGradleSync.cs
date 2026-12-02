@@ -36,13 +36,15 @@ namespace Jlyt.HwAds.Editor
             "https://artifact.bytedance.com/repository/pangle",
             "https://s3.amazonaws.com/smaato-sdk-releases/",
             "https://dl-maven-android.mintegral.com/repository/mbridge_android_sdk_oversea",
+            "https://sdk.tapjoy.com",
+            "https://repo.pubmatic.com/artifactory/public-repos",
         };
 
         static readonly Regex RepoUrlRegex =
             new Regex(@"maven\s*\{\s*url\s*['""](?<url>[^'""]+)['""]", RegexOptions.Compiled);
 
         public static bool HasMarkers(string text) =>
-            text.Contains(HwSdkVersions.BeginMarker) && text.Contains(HwSdkVersions.EndMarker);
+            text.Contains(HwSdkVersions.BeginMarkerPrefix) && text.Contains(HwSdkVersions.EndMarker);
 
         static bool IsEndToken(string trimmed) =>
             trimmed == HwSdkVersions.LegacyEnd || trimmed == HwSdkVersions.LegacyEndAlt;
@@ -59,7 +61,7 @@ namespace Jlyt.HwAds.Editor
 
             if (HasMarkers(original))
             {
-                return ReplaceBetweenTokens(original, HwSdkVersions.BeginMarker, HwSdkVersions.EndMarker, block);
+                return ReplaceManagedRegion(original, block);
             }
 
             string[] lines = SplitLines(original);
@@ -67,16 +69,16 @@ namespace Jlyt.HwAds.Editor
             int endIdx = -1;
             for (int i = 0; i < lines.Length; i++)
             {
-                if (lines[i].Contains(HwSdkVersions.LegacyBegin))
-                {
-                    beginIdx = i;
-                    continue;
-                }
-
+                // Check the end token first: "//hwads need add end" also contains the begin token.
                 if (beginIdx >= 0 && endIdx < 0 && IsEndToken(lines[i].Trim()))
                 {
                     endIdx = i;
                     break;
+                }
+
+                if (lines[i].Contains(HwSdkVersions.LegacyBegin))
+                {
+                    beginIdx = i;
                 }
             }
 
@@ -100,7 +102,7 @@ namespace Jlyt.HwAds.Editor
             if (HasMarkers(updated))
             {
                 // Replace between the (last) marker pair, then let the dedupe pass drop strays.
-                updated = ReplaceBetweenTokens(updated, HwSdkVersions.BeginMarker, HwSdkVersions.EndMarker, block, last: true);
+                updated = ReplaceManagedRegion(updated, block, last: true);
             }
             else
             {
@@ -110,16 +112,16 @@ namespace Jlyt.HwAds.Editor
                 int endIdx = -1;
                 for (int i = 0; i < lines.Length; i++)
                 {
-                    if (lines[i].Contains(HwSdkVersions.LegacyBegin))
-                    {
-                        beginIdx = i;
-                        continue;
-                    }
-
+                    // Check the end token first: "//hwads need add end" also contains the begin token.
                     if (beginIdx >= 0 && endIdx < 0 && IsEndToken(lines[i].Trim()))
                     {
                         endIdx = i;
                         break;
+                    }
+
+                    if (lines[i].Contains(HwSdkVersions.LegacyBegin))
+                    {
+                        beginIdx = i;
                     }
                 }
 
@@ -185,7 +187,7 @@ namespace Jlyt.HwAds.Editor
             bool hasRepo = false;
             for (int i = repositoriesIdx; i < lines.Length; i++)
             {
-                if (lines[i].Contains(HwSdkVersions.BeginMarker))
+                if (lines[i].Contains(HwSdkVersions.BeginMarkerPrefix))
                 {
                     hasBlock = true;
                 }
@@ -220,7 +222,7 @@ namespace Jlyt.HwAds.Editor
             foreach (var raw in lines)
             {
                 string line = raw;
-                if (line.Contains(HwSdkVersions.BeginMarker))
+                if (line.Contains(HwSdkVersions.BeginMarkerPrefix))
                 {
                     insideMarkers = true;
                 }
@@ -253,18 +255,25 @@ namespace Jlyt.HwAds.Editor
 
         static string JoinLines(IEnumerable<string> lines) => string.Join(Environment.NewLine, lines);
 
-        static string ReplaceBetweenTokens(string text, string beginToken, string endToken, string replacement, bool last = false)
+        static string ReplaceManagedRegion(string text, string replacement, bool last = false)
         {
-            int begin = last ? text.LastIndexOf(beginToken, StringComparison.Ordinal)
-                             : text.IndexOf(beginToken, StringComparison.Ordinal);
-            int startOfEnd = begin >= 0 ? text.IndexOf(endToken, begin + beginToken.Length, StringComparison.Ordinal) : -1;
-            if (begin < 0 || startOfEnd < 0)
+            int begin = last
+                ? text.LastIndexOf(HwSdkVersions.BeginMarkerPrefix, StringComparison.Ordinal)
+                : text.IndexOf(HwSdkVersions.BeginMarkerPrefix, StringComparison.Ordinal);
+            if (begin < 0)
             {
                 return null;
             }
 
-            int endAfter = startOfEnd + endToken.Length;
-            return text.Substring(0, begin) + replacement + text.Substring(endAfter);
+            int lineStart = begin == 0 ? 0 : text.LastIndexOf('\n', begin - 1) + 1;
+            int startOfEnd = text.IndexOf(HwSdkVersions.EndMarker, begin, StringComparison.Ordinal);
+            if (startOfEnd < 0)
+            {
+                return null;
+            }
+
+            int endAfter = startOfEnd + HwSdkVersions.EndMarker.Length;
+            return text.Substring(0, lineStart) + replacement + text.Substring(endAfter);
         }
 
                 static string BaseProjectTemplatePath => Path.Combine(AndroidPluginsDir, "baseProjectTemplate.gradle");
@@ -274,7 +283,7 @@ namespace Jlyt.HwAds.Editor
             string block = string.Join(Environment.NewLine, HwSdkVersions.BaseClasspathBlock());
             if (HasMarkers(original))
             {
-                return ReplaceBetweenTokens(original, HwSdkVersions.BeginMarker, HwSdkVersions.EndMarker, block, last: true);
+                return ReplaceManagedRegion(original, block, last: true);
             }
 
             string[] lines = SplitLines(original);

@@ -62,7 +62,7 @@ namespace Jlyt.HwAds.Editor
         readonly Dictionary<string, bool> _groupFold = new Dictionary<string, bool>();
 
         const string RepoUrl = "https://github.com/Herschy0829/com.jlyt.hwsdk";
-        const string RepoTag = "#hw-9.8.68";
+        const string RepoTag = "#hw-9.8.82";
 
         // ---------------------------------------------------------------- open
 
@@ -198,8 +198,8 @@ namespace Jlyt.HwAds.Editor
         CheckGroup BuildAndroidGroup()
         {
             var g = new CheckGroup { title = "Android · SDK 所需内容检测" };
-            bool markersMain = SafeRead("Assets/Plugins/Android/mainTemplate.gradle").Contains(HwSdkVersions.BeginMarker);
-            bool markersSettings = SafeRead("Assets/Plugins/Android/settingsTemplate.gradle").Contains(HwSdkVersions.BeginMarker);
+            bool markersMain = SafeRead("Assets/Plugins/Android/mainTemplate.gradle").Contains(HwSdkVersions.BeginMarkerPrefix);
+            bool markersSettings = SafeRead("Assets/Plugins/Android/settingsTemplate.gradle").Contains(HwSdkVersions.BeginMarkerPrefix);
             bool javaExists = File.Exists("Assets/Plugins/Android/HWAdsBridge.java");
             bool javaOk = javaExists && HwNativeBridgeInstaller.AndroidBridgeUpToDate();
             bool minSdkOk = PlayerSettings.Android.minSdkVersion == AndroidSdkVersions.AndroidApiLevelAuto ||
@@ -330,8 +330,8 @@ namespace Jlyt.HwAds.Editor
             bool bridgeH = File.Exists("Assets/Plugins/iOS/HwAdsInterface.h");
             bool bridgeM = File.Exists("Assets/Plugins/iOS/HwAdsInterface.m");
             bool bridgesOk = bridgeH && bridgeM && HwNativeBridgeInstaller.IosBridgeUpToDate();
-            bool frameworkImported = Directory.Exists("Assets/Plugins/iOS/HwAdsNative") &&
-                                     Directory.GetDirectories("Assets/Plugins/iOS/HwAdsNative", "HwAdsFramework.framework", SearchOption.AllDirectories).Length > 0;
+            bool frameworkImported = Directory.Exists("Assets/Plugins/iOS/HwAdsNative/V" + HwIosFrameworkImporter.ExpectedIosVersion) &&
+                                     Directory.GetDirectories("Assets/Plugins/iOS/HwAdsNative/V" + HwIosFrameworkImporter.ExpectedIosVersion, "HwAdsFramework.framework", SearchOption.AllDirectories).Length > 0;
 
             g.items.Add(new CheckItem
             {
@@ -348,8 +348,10 @@ namespace Jlyt.HwAds.Editor
             {
                 name = "HwAdsFramework（官方 zip 导入）",
                 state = frameworkImported ? CheckState.Ok : CheckState.Missing,
-                detail = frameworkImported ? "Assets/Plugins/iOS/HwAdsNative 已含 HwAdsFramework.framework" : "未导入（约 113MB，不入 git）",
-                fix = "运行工具“导入 iOS SDK Release (zip)”选择 HwAds_iOS_V9.8.75.zip",
+                detail = frameworkImported
+                    ? "Assets/Plugins/iOS/HwAdsNative/V" + HwIosFrameworkImporter.ExpectedIosVersion + " 已含 HwAdsFramework.framework"
+                    : "未导入 V" + HwIosFrameworkImporter.ExpectedIosVersion + "（约 85MB，不入 git）",
+                fix = "运行工具“导入 iOS SDK Release (zip)”选择 HwAds_iOS_V9.8.83.zip",
             });
             g.items.Add(new CheckItem
             {
@@ -522,7 +524,7 @@ namespace Jlyt.HwAds.Editor
             _tools.Add(new ToolEntry
             {
                 name = "导入 iOS SDK Release (zip)",
-                description = "选择官方 HwAds_iOS_V9.8.75.zip（约113MB），解包 framework 到 Assets/Plugins/iOS/HwAdsNative（二进制不入 git）。iOS 构建前必须执行。",
+                description = "选择官方 HwAds_iOS_V9.8.83.zip（约85MB），解包 framework 到 Assets/Plugins/iOS/HwAdsNative（二进制不入 git）。iOS 构建前必须执行。",
                 execute = HwIosFrameworkImporter.Import,
             });
         }
@@ -712,7 +714,7 @@ namespace Jlyt.HwAds.Editor
 
                     GUILayout.FlexibleSpace();
                     EditorGUILayout.LabelField(
-                        HwUpdater.ModuleUpdateAvailable ? "发现新版本" : "跟随标签 hw-9.8.68",
+                        HwUpdater.ModuleUpdateAvailable ? "发现新版本" : "跟随标签 hw-9.8.82",
                         HwUpdater.ModuleUpdateAvailable ? WarnStyle : DetailStyle,
                         GUILayout.Width(220));
                 }

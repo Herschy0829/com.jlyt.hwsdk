@@ -16,6 +16,11 @@ namespace Jlyt.HwAds
         public string appToken = "";
         public string channel = "Google Play";
 
+        // iOS 9.8.83 init flags (Android keeps its own defaults in the Java bridge).
+        public bool useFirebase = true;
+        public bool abTestOpen = false;
+        public bool isMergeProduct = false;
+
         public void Validate()
         {
             if (string.IsNullOrEmpty(gameBrainIdAndroid) || string.IsNullOrEmpty(appToken) || gameBrainIdIos <= 0)

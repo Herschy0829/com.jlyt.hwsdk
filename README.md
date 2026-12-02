@@ -2,8 +2,8 @@
 
 Shared Unity package for the HW / GameBrain monetization SDK (AppLovin MAX based).
 
-- Android upstream: https://github.com/artwl/hw_maxsdk_android — baseline **9.8.68**
-- iOS upstream: https://github.com/artwl/hw_maxsdk_ios — baseline **9.8.75**
+- Android upstream: https://github.com/artwl/hw_maxsdk_android — baseline **9.8.82**
+- iOS upstream: https://github.com/artwl/hw_maxsdk_ios — baseline **9.8.83**
 - Official integration docs (Feishu, intranet):
   - Android: https://hellowd.feishu.cn/docs/doccnJOWCBfsHiAGPmkFeNg3D2f
   - iOS: https://hellowd.feishu.cn/docs/doccnM0dCN19JMcNyOLTruK80Ud
@@ -44,15 +44,19 @@ Shared Unity package for the HW / GameBrain monetization SDK (AppLovin MAX based
 - `Assets/hw-services.json`, `Assets/google-services.json`
 - `Assets/Editor/raw/applovin_settings.json`, `Assets/Editor/xml/network_security_config.xml`
 - AppLovin API key (in launcher template, project side)
-- `HwAdsSdkConfig` values: `gameBrainIdAndroid` (e.g. "392"), `gameBrainIdIos` (e.g. 393), `appToken`, `channel`
+- `HwAdsSdkConfig` values: `gameBrainIdAndroid` (e.g. "392"), `gameBrainIdIos` (e.g. 393), `appToken`, `channel`;
+  iOS init flags `useFirebase` (default true), `abTestOpen` (default false), `isMergeProduct` (default false, Merge 类产品传 true)。
 
 ## Quick start (consumer project)
 
 1. Add dependency in `Packages/manifest.json`:
-   `"com.jlyt.hwsdk": "https://github.com/Herschy0829/com.jlyt.hwsdk.git#hw-9.8.68"`
+   `"com.jlyt.hwsdk": "https://github.com/Herschy0829/com.jlyt.hwsdk.git#hw-9.8.82"`
    > Note: the repo is **public** — anyone can read/clone it, so consumers need no credentials.
    > **Write access is restricted**: only the owner and explicitly added collaborators can push;
    > `main` is protected (pull request with ≥1 review required, force-push/delete disabled).
    > To grant a teammate write access use repo Settings → Collaborators.
 2. Call `HwAdsSdk.Instance.Init(config)` once at startup (see `Runtime/HwAdsSdkConfig.cs`).
-3. See `Documentation~/HwSdk接入与升级SOP.md` for full setup/upgrade checklist.
+3. Optional native diagnostics (Android 9.8.82+ / iOS 9.8.83+):
+   `HwAdsSdk.Instance.AdRevenuePaid += r => ...` (impression revenue) and
+   `HwAdsSdk.Instance.AdFailed += e => ...` (load/show/playback error code, SDK-defined).
+4. See `Documentation~/HwSdk接入与升级SOP.md` for full setup/upgrade checklist.

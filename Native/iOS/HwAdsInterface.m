@@ -10,6 +10,8 @@
 #import "AdjustSdk/ADJEvent.h"
 #import "AdjustSdk/Adjust.h"
 
+extern void UnitySendMessage(const char *obj, const char *method, const char *msg);
+
 @implementation HwAdsInterface
 static HwAdsInterface *hwAdsInterfaceInstance;
 + (id) sharedInstance{
@@ -27,15 +29,17 @@ bool hasReward=false;
     NSLog(@"callback-hwAdsRewardedVideoLoadSuccess");
 }
 //加载失败
-- (void)hwAdsRewardedVideoLoadFail{
-    NSLog(@"callback-hwAdsRewardedVideoLoadFail");
-
+- (void)hwAdsRewardedVideoLoadFailWithErrorCode:(NSInteger)errorCode{
+    NSLog(@"callback-hwAdsRewardedVideoLoadFailWithErrorCode:%ld", (long)errorCode);
+    NSString *payload = [NSString stringWithFormat:@"load|%ld", (long)errorCode];
+    UnitySendMessage("HwAdsBridge", "RewardFail", [payload UTF8String]);
 }
 //播放失败，不给奖励
-- (void)hwAdsRewardedVideoPlayFail{
-    NSLog(@"callback-hwAdsRewardedVideoPlayFail");
+- (void)hwAdsRewardedVideoPlayFailWithErrorCode:(NSInteger)errorCode{
+    NSLog(@"callback-hwAdsRewardedVideoPlayFailWithErrorCode:%ld", (long)errorCode);
     hasReward=false;
-
+    NSString *payload = [NSString stringWithFormat:@"playback|%ld", (long)errorCode];
+    UnitySendMessage("HwAdsBridge", "RewardFail", [payload UTF8String]);
 }
 //广告展示
 - (void)hwAdsRewardedVideoDidAppear{
@@ -70,6 +74,12 @@ bool hasReward=false;
     NSLog(@"callback-hwAdsRewardedVideoWillAppear");
 
 }
+//获取激励广告收入
+- (void)hwAdsRewardedVideoPayRevenueForAd:(double)revenue{
+    NSLog(@"callback-hwAdsRewardedVideoPayRevenueForAd:%f", revenue);
+    NSString *payload = [NSString stringWithFormat:@"%.6f", revenue];
+    UnitySendMessage("HwAdsBridge", "RewardRevenue", [payload UTF8String]);
+}
 #pragma MARK--BANNE广告的代理方法
 - (void)hwAdsBannerLoadSuccess{
     NSLog(@"callback-hwAdsBannerLoadSuccess");
@@ -102,6 +112,18 @@ bool hasReward=false;
     UnitySendMessage("HwAdsBridge", "InterCallBack", "close");
 
 }
+//插屏展示失败 add 9.5.2（9.8.83 带错误码）
+- (void)hwAdsInterstitialFailToShowWithErrorCode:(NSInteger)errorCode{
+    NSLog(@"callback-hwAdsInterstitialFailToShowWithErrorCode:%ld", (long)errorCode);
+    NSString *payload = [NSString stringWithFormat:@"show|%ld", (long)errorCode];
+    UnitySendMessage("HwAdsBridge", "InterFail", [payload UTF8String]);
+}
+//获取插屏广告收入
+- (void)hwAdsInterstitialPayRevenueForAd:(double)revenue{
+    NSLog(@"callback-hwAdsInterstitialPayRevenueForAd:%f", revenue);
+    NSString *payload = [NSString stringWithFormat:@"%.6f", revenue];
+    UnitySendMessage("HwAdsBridge", "InterRevenue", [payload UTF8String]);
+}
 @end
 void getCountryCode(){
     NSString *deviceName = [[UIDevice currentDevice] name];
@@ -114,11 +136,11 @@ void getCountryCode(){
 }
 
 
-void initHwSDK(int serverURL){
+void initHwSDK(int serverURL, BOOL isFirebase, BOOL isABTestOpen, BOOL isMerge){
 
     HwAdsInterface* hwAdsInterface = [HwAdsInterface sharedInstance];
-    //新版本只需要传一个参数
-    [[HwAds instance] initSDK:(serverURL) isFirebase:(TRUE) isABTestOpen:(FALSE)];
+    //9.8.83: 初始化新增 isMerge 参数（Merge 类产品传 YES）
+    [[HwAds instance] initSDK:serverURL isFirebase:isFirebase isABTestOpen:isABTestOpen isMerge:isMerge];
     //关联回调的代码
     HwAds* hwads = [HwAds instance];
     hwads.hwAdsDelegate = hwAdsInterface;

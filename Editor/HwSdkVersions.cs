@@ -12,12 +12,13 @@ namespace Jlyt.HwAds.Editor
         public const string PackageName = "com.jlyt.hwsdk";
 
         // ---- upstream -----------------------------------------------------
-        public const string UpstreamVersion = "9.8.68";
-        public const string JarFileName = "hwads_9.8.68.jar";
+        public const string UpstreamVersion = "9.8.82";
+        public const string JarFileName = "hwads_9.8.82.jar";
         public const int MinSdkVersion = 24;
 
         // ---- gradle markers (content between markers is module-managed) ------
-        public const string BeginMarker = "// ==== com.jlyt.hwsdk managed begin (upstream " + UpstreamVersion + ") ====";
+        public const string BeginMarkerPrefix = "// ==== com.jlyt.hwsdk managed begin";
+        public const string BeginMarker = BeginMarkerPrefix + " (upstream " + UpstreamVersion + ") ====";
         public const string EndMarker = "// ==== com.jlyt.hwsdk managed end ====";
         public const string LegacyBegin = "//hwads need add";
         public const string LegacyEnd = "//hwads need add end";
@@ -30,33 +31,34 @@ namespace Jlyt.HwAds.Editor
             "implementation 'androidx.appcompat:appcompat:1.4.1'",
             "implementation 'androidx.constraintlayout:constraintlayout:2.1.3'",
             "implementation 'androidx.annotation:annotation:1.6.0'",
-            "implementation 'com.applovin:applovin-sdk:13.6.3'",
-            "implementation 'com.applovin.mediation:bidmachine-adapter:3.6.1.0'",
-            "implementation 'com.applovin.mediation:chartboost-adapter:9.12.0.0'",
+            "implementation 'com.applovin:applovin-sdk:13.7.0'",
+            "implementation 'com.applovin.mediation:bidmachine-adapter:3.8.0.1'",
+            "implementation 'com.applovin.mediation:chartboost-adapter:9.14.1.1'",
             "implementation 'com.google.android.gms:play-services-base:16.1.0'",
-            "implementation 'com.applovin.mediation:fyber-adapter:8.4.5.0'",
-            "implementation 'com.applovin.mediation:google-adapter:25.3.0.0'",
-            "implementation 'com.applovin.mediation:google-ad-manager-adapter:25.3.0.0'",
-            "implementation 'com.applovin.mediation:facebook-adapter:6.22.0.0'",
+            "implementation 'com.applovin.mediation:fyber-adapter:8.5.1.0'",
+            "implementation 'com.applovin.mediation:google-adapter:25.5.0.0'",
+            "implementation 'com.applovin.mediation:google-ad-manager-adapter:25.5.0.0'",
+            "implementation 'com.applovin.mediation:facebook-adapter:6.22.0.1'",
             "implementation 'com.squareup.picasso:picasso:2.8'",
             "implementation 'androidx.recyclerview:recyclerview:1.1.0'",
-            "implementation 'com.applovin.mediation:ironsource-adapter:9.4.3.0.0'",
-            "implementation 'com.applovin.mediation:moloco-adapter:4.11.0.0'",
-            "implementation 'com.applovin.mediation:mintegral-adapter:17.1.61.0'",
-            "implementation 'com.applovin.mediation:bytedance-adapter:8.1.0.3.0'",
-            "implementation 'com.applovin.mediation:unityads-adapter:4.20.0.0'",
-            "implementation 'com.applovin.mediation:vungle-adapter:7.7.1.0'",
-            "implementation 'com.applovin.mediation:inmobi-adapter:11.2.0.0'",
-            "implementation 'com.applovin.mediation:bigoads-adapter:5.8.2.0'",
+            "implementation 'com.applovin.mediation:ironsource-adapter:9.7.0.0.0'",
+            "implementation 'com.applovin.mediation:moloco-adapter:4.14.0.0'",
+            "implementation 'com.applovin.mediation:mintegral-adapter:17.2.21.0'",
+            "implementation 'com.applovin.mediation:bytedance-adapter:8.4.0.5.0'",
+            "implementation 'com.applovin.mediation:unityads-adapter:4.21.0.1'",
+            "implementation 'com.applovin.mediation:vungle-adapter:7.7.9.1'",
+            "implementation 'com.applovin.mediation:inmobi-adapter:11.5.1.0'",
+            "implementation 'com.applovin.mediation:bigoads-adapter:6.1.0.0'",
             "implementation 'com.hyprmx.android:HyprMX-Max:6.4.6.0'",
             "implementation 'com.hyprmx.android:HyprMX-SDK:6.4.6'",
-            "implementation 'com.adsurge.sdk:adapter-for-max:1.6.0.0'",
-            "implementation 'com.adjust.sdk:adjust-android:5.8.0'",
-            "implementation 'com.adjust.sdk:adjust-android-google-lvl:5.8.0'",
+            "implementation 'com.adsurge.sdk:adapter-for-max:2.0.1.1'",
+            "implementation 'com.applovin.mediation:pubmatic-adapter:5.4.1.0'",
+            "implementation 'com.adjust.sdk:adjust-android:5.8.1'",
+            "implementation 'com.adjust.sdk:adjust-android-google-lvl:5.8.1'",
             "implementation 'com.google.android.gms:play-services-analytics:18.0.2'",
             "implementation 'com.android.installreferrer:installreferrer:2.2'",
             "implementation 'com.android.support:multidex:1.0.3'",
-            "implementation platform('com.google.firebase:firebase-bom:34.9.0')",
+            "implementation platform('com.google.firebase:firebase-bom:34.18.0')",
             "implementation 'com.google.firebase:firebase-crashlytics'",
             "implementation 'com.google.firebase:firebase-analytics'",
         };
@@ -70,6 +72,8 @@ namespace Jlyt.HwAds.Editor
             "maven { url 'https://artifact.bytedance.com/repository/pangle' }",
             "maven { url 'https://s3.amazonaws.com/smaato-sdk-releases/' }",
             "maven { url 'https://dl-maven-android.mintegral.com/repository/mbridge_android_sdk_oversea' }",
+            "maven { url 'https://sdk.tapjoy.com' }",
+            "maven { url 'https://repo.pubmatic.com/artifactory/public-repos' }",
         };
 
         public static IEnumerable<string> MainDependenciesBlock()
@@ -93,7 +97,7 @@ namespace Jlyt.HwAds.Editor
             yield return EndMarker;
         }
         /// <summary>Plugin classpath versions written into baseProjectTemplate.gradle (upstream versioned).</summary>
-        public const string AppLovinQualityPluginClasspath = "com.applovin.quality:AppLovinQualityServiceGradlePlugin:5.12.11";
+        public const string AppLovinQualityPluginClasspath = "com.applovin.quality:AppLovinQualityServiceGradlePlugin:5.12.14";
         public const string GoogleServicesPluginClasspath = "com.google.gms:google-services:4.4.0";
 
         public static IEnumerable<string> BaseClasspathBlock()

@@ -2,10 +2,28 @@
 
 - Initial release skeleton. Unified C# API `Jlyt.HwAds`.
 - Baseline alignment targets:
-  - Android: upstream hwads **9.8.68** (jar + maven dependency manifest, minSdk 24).
-  - iOS: upstream HwAds **9.8.75** (framework bundle imported out-of-band).
+  - Android: upstream hwads **9.8.82** (jar + maven dependency manifest, minSdk 24).
+  - iOS: upstream HwAds **9.8.83** (framework bundle imported out-of-band).
 
 ## Upstream version log (module changelog template)
+
+### 0.10.0 — 2026-12-02
+- Android 基线 9.8.68 → **9.8.82**：替换 `hwads_9.8.82.jar`（minSdk 24 不变）；依赖清单按官方 9.8.82 demo 更新
+  （applovin 13.7.0、bidmachine 3.8.0.1、chartboost 9.14.1.1、fyber 8.5.1.0、google 25.5.0.0、facebook 6.22.0.1、
+  ironsource 9.7.0.0.0、moloco 4.14.0.0、mintegral 17.2.21.0、bytedance 8.4.0.5.0、unityads 4.21.0.1、vungle 7.7.9.1、
+  inmobi 11.5.1.0、bigo 6.1.0.0、adsurge 2.0.1.1、adjust 5.8.1、Firebase BOM 34.18.0；新增 pubmatic 5.4.1.0）；
+  仓库新增 tapjoy / pubmatic；AppLovin Quality 插件 5.12.14。
+- Android 桥接修复：监听接口自 9.8.68 起就有抽象方法 `onAdRevenuePaid(double)`，代理类未实现会在收益回调时抛
+  `AbstractMethodError`；本次补齐，并接入 9.8.82 的 `onRewardedVideoLoadFailure(int,string)` 错误码回调。
+- iOS 基线 9.8.75 → **9.8.83**：`initHwSDK` 增加 `isFirebase/isABTestOpen/isMerge` 三参；delegate 改为带错误码的
+  `hwAdsRewardedVideoLoadFailWithErrorCode:` / `hwAdsRewardedVideoPlayFailWithErrorCode:` /
+  `hwAdsInterstitialFailToShowWithErrorCode:`；新增激励/插屏收益回调。
+- 新增统一 C# 事件 `HwAdsSdk.Instance.AdRevenuePaid` / `AdFailed`（load/show/playback + error code）；
+  `HwAdsSdkConfig` 新增 `useFirebase` / `abTestOpen` / `isMergeProduct`（iOS 初始化用）。
+- 检测/一键更新/导入工具的版本常量与窗口文案同步到 9.8.82（tag `hw-9.8.82`）/ iOS 9.8.83。
+- Gradle 托管段兼容：begin 标记改为按前缀匹配，升级后工程里旧的 `(upstream 9.8.68)` 标记仍能被识别并重写；
+  修复 legacy `//hwads need add ... //hwads need add end` 区域被误判（end 行也包含 begin 子串）导致迁移失败。
+- iOS 导入工具会删除 `Assets/Plugins/iOS/HwAdsNative/V*` 里的旧版本目录，避免 Unity 同时链接两版 framework。
 
 ### 0.9.9 — 2026-09-03
 - 依赖清单按官方接入文档(9.8.68 change)修正：facebook-adapter 6.22.0.0、moloco-adapter 4.11.0.0、unityads-adapter 4.20.0.0、adjust-android/Google-lvl 5.8.0。

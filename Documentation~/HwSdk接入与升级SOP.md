@@ -1,6 +1,6 @@
 # com.jlyt.hwsdk 接入与升级 SOP
 
-> 基线：Android 9.8.68 / iOS 9.8.75（上游），包版本 0.9.x。
+> 基线：Android 9.8.82 / iOS 9.8.83（上游），包版本 0.10.x。
 > 前置阅读：《HWSDK模块化分析与落地方案.md》《HWSDK模块设计规范v1.md》（在 IsLand 工程 Docs/ 下）。
 
 ## 〇、Unity 版本兼容矩阵
@@ -23,7 +23,7 @@
 
 1. **加依赖**：`Packages/manifest.json`
    ```json
-   "com.jlyt.hwsdk": "https://github.com/Herschy0829/com.jlyt.hwsdk.git#hw-9.8.68"
+   "com.jlyt.hwsdk": "https://github.com/Herschy0829/com.jlyt.hwsdk.git#hw-9.8.82"
    ```
    本地联调可先写 `"com.jlyt.hwsdk": "file:../com.jlyt.hwsdk"`（相对路径指向包目录），上线前换成 git URL。
 
@@ -62,7 +62,7 @@
 5. **菜单动作**：`Window/JLYTSDK/`
    - `Sync Android Gradle Templates + Install Native Bridges`：把版本清单写入 mainTemplate/settingsTemplate 的托管段，并把 Java/ObjC 桥源文件安装到 `Assets/Plugins/Android|iOS`（哈希校验，幂等）；
    - `Diagnostics / Validate Project`：检查 jar 重复、托管段、minSdk（≥24）、配置件、桥源文件是否就位；
-   - `Import iOS SDK Release (zip)…`：把官方 iOS zip 导入 `Assets/Plugins/iOS/HwAdsNative/V9.8.75`（仅 framework 二进制，仓库不存）。
+   - `Import iOS SDK Release (zip)…`：把官方 iOS zip 导入 `Assets/Plugins/iOS/HwAdsNative/V9.8.83`（仅 framework 二进制，仓库不存）。
    iOS 框架二进制统一存放点待定（共享盘/对象存储 + sha256），届时把 URL 写进 importer。
 
 ## 二、升级上游 SDK

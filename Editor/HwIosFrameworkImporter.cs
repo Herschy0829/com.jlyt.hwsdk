@@ -7,17 +7,17 @@ using UnityEngine;
 namespace Jlyt.HwAds.Editor
 {
     /// <summary>
-    /// Imports the official iOS release zip (HwAds_iOS_V9.8.75.zip, ~113MB) into
+    /// Imports the official iOS release zip (HwAds_iOS_V9.8.83.zip, ~85MB) into
     /// Assets/Plugins/iOS/HwAdsNative/<version>/ so Unity links the bundled frameworks on the next
     /// iOS build. The binary is intentionally NOT versioned inside the git package.
     ///
-    /// Expected zip layout (verified against V9.8.75):
+    /// Expected zip layout (verified against V9.8.83):
     ///   HwAdsFramework.framework/
     ///   DependenceSDK/... (adjust/, firebase/, commen_sdk/, max_adapter/)
     /// </summary>
     public static class HwIosFrameworkImporter
     {
-        public const string ExpectedIosVersion = "9.8.75";
+        public const string ExpectedIosVersion = "9.8.83";
         const string DestRoot = "Assets/Plugins/iOS/HwAdsNative";
 
         public static void Import()
@@ -56,6 +56,8 @@ namespace Jlyt.HwAds.Editor
             {
                 Directory.CreateDirectory(dest);
                 ExtractSanitized(zipPath, dest);
+                // Only one native SDK version may be linked by Unity; drop earlier V* imports.
+                RemoveOtherVersions("V" + version);
                 AssetDatabase.Refresh();
             }
             catch (Exception e)
@@ -74,6 +76,28 @@ namespace Jlyt.HwAds.Editor
         {
             var m = System.Text.RegularExpressions.Regex.Match(fileName, @"V?(\d+\.\d+\.\d+)");
             return m.Success ? m.Groups[1].Value : null;
+        }
+
+        /// <summary>Removes previously imported V&lt;version&gt; folders so only one SDK version links.</summary>
+        static void RemoveOtherVersions(string keepFolder)
+        {
+            if (!Directory.Exists(DestRoot))
+            {
+                return;
+            }
+
+            foreach (string dir in Directory.GetDirectories(DestRoot))
+            {
+                string name = Path.GetFileName(dir);
+                if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^V\d+\.\d+\.\d+$") ||
+                    string.Equals(name, keepFolder, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                Directory.Delete(dir, true);
+                Debug.Log("[Jlyt.HwAds] removed previous iOS SDK import: " + dir);
+            }
         }
 
         static void ExtractSanitized(string zipPath, string destDir)
