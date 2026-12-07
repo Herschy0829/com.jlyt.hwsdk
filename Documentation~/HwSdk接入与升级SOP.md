@@ -23,7 +23,7 @@
 
 1. **加依赖**：`Packages/manifest.json`
    ```json
-   "com.jlyt.hwsdk": "https://github.com/Herschy0829/com.jlyt.hwsdk.git#v0.11.0"
+   "com.jlyt.hwsdk": "https://github.com/Herschy0829/com.jlyt.hwsdk.git#v0.11.1"
    ```
    本地联调可先写 `"com.jlyt.hwsdk": "file:../com.jlyt.hwsdk"`（相对路径指向包目录），上线前换成 git URL。
 

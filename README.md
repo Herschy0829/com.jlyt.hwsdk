@@ -67,7 +67,7 @@ Shared Unity package for the HW / GameBrain monetization SDK (AppLovin MAX based
 ## Quick start (consumer project)
 
 1. Add dependency in `Packages/manifest.json`:
-   `"com.jlyt.hwsdk": "https://github.com/Herschy0829/com.jlyt.hwsdk.git#v0.11.0"`
+   `"com.jlyt.hwsdk": "https://github.com/Herschy0829/com.jlyt.hwsdk.git#v0.11.1"`
    > Note: the repo is **public** — anyone can read/clone it, so consumers need no credentials.
    > **Write access is restricted**: only the owner and explicitly added collaborators can push;
    > `main` is protected (pull request with ≥1 review required, force-push/delete disabled).

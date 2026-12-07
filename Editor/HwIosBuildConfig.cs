@@ -19,6 +19,11 @@ namespace Jlyt.HwAds.Editor
         public const string DefaultAttDescription =
             "This only uses device info for less annoying, more relevant ads.";
 
+        /// <summary>Absolute path (Unity's current directory is not guaranteed inside post-build code).</summary>
+        public static string FullPath => Path.Combine(Application.dataPath, "Editor", "HwAdsIosConfig.json");
+
+        public static bool Exists => File.Exists(FullPath);
+
         /// <summary>Per-project plists copied into the Xcode project by the post-build step.</summary>
         public static readonly string[] PerProjectPlistNames =
         {
@@ -54,14 +59,14 @@ namespace Jlyt.HwAds.Editor
 
         public static HwIosBuildConfig Load()
         {
-            if (!File.Exists(AssetPath))
+            if (!Exists)
             {
                 return null;
             }
 
             try
             {
-                string json = File.ReadAllText(AssetPath, Encoding.UTF8);
+                string json = File.ReadAllText(FullPath, Encoding.UTF8);
                 var cfg = JsonUtility.FromJson<HwIosBuildConfig>(json);
                 if (cfg == null)
                 {
@@ -91,7 +96,7 @@ namespace Jlyt.HwAds.Editor
             }
 
             EnsureFolder(Path.GetDirectoryName(AssetPath));
-            File.WriteAllText(AssetPath, JsonUtility.ToJson(cfg, true), new UTF8Encoding(false));
+            File.WriteAllText(FullPath, JsonUtility.ToJson(cfg, true), new UTF8Encoding(false));
             AssetDatabase.ImportAsset(AssetPath, ImportAssetOptions.ForceUpdate);
             Debug.Log("[Jlyt.HwAds] saved iOS build config: " + AssetPath);
         }
@@ -99,7 +104,7 @@ namespace Jlyt.HwAds.Editor
         /// <summary>Creates the config with defaults when missing; returns false when it already existed.</summary>
         public static bool CreateTemplate()
         {
-            if (File.Exists(AssetPath))
+            if (Exists)
             {
                 return false;
             }

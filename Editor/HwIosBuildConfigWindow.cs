@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
@@ -110,16 +109,16 @@ namespace Jlyt.HwAds.Editor
                     Reload();
                 }
 
-                if (!File.Exists(HwIosBuildConfig.AssetPath) && GUILayout.Button("创建默认配置", GUILayout.Height(28)))
+                if (!HwIosBuildConfig.Exists && GUILayout.Button("创建默认配置", GUILayout.Height(28)))
                 {
                     HwIosBuildConfig.CreateTemplate();
                     Reload();
                 }
             }
 
-            if (File.Exists(HwIosBuildConfig.AssetPath) && GUILayout.Button("在文件夹中显示配置"))
+            if (HwIosBuildConfig.Exists && GUILayout.Button("在文件夹中显示配置"))
             {
-                EditorUtility.RevealInFinder(Path.GetFullPath(HwIosBuildConfig.AssetPath));
+                EditorUtility.RevealInFinder(HwIosBuildConfig.FullPath);
             }
 
             EditorGUILayout.Space();

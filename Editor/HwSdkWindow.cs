@@ -62,7 +62,7 @@ namespace Jlyt.HwAds.Editor
         readonly Dictionary<string, bool> _groupFold = new Dictionary<string, bool>();
 
         const string RepoUrl = "https://github.com/Herschy0829/com.jlyt.hwsdk";
-        const string RepoTag = "#v0.11.0";
+        const string RepoTag = "#v0.11.1";
 
         // ---------------------------------------------------------------- open
 
@@ -755,7 +755,7 @@ namespace Jlyt.HwAds.Editor
 
                     GUILayout.FlexibleSpace();
                     EditorGUILayout.LabelField(
-                        HwUpdater.ModuleUpdateAvailable ? "发现新版本" : "跟随标签 v0.11.0",
+                        HwUpdater.ModuleUpdateAvailable ? "发现新版本" : "跟随标签 v0.11.1",
                         HwUpdater.ModuleUpdateAvailable ? WarnStyle : DetailStyle,
                         GUILayout.Width(220));
                 }

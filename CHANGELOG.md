@@ -7,6 +7,10 @@
 
 ## Upstream version log (module changelog template)
 
+### 0.11.1 — 2026-12-07
+- 修复：`HwAdsIosConfig.json` 的读写改用 `Application.dataPath` 绝对路径（不再依赖出包时的工作目录）。
+- 配置窗口改用 `HwIosBuildConfig.Exists` / `FullPath`，避免相对路径在 `RevealInFinder`/存在性判断上的歧义。
+
 ### 0.11.0 — 2026-12-07
 - 新增 iOS 出包自动化（可选，opt-in）：`Editor/HwIosPostProcessBuild.cs`（`IPostprocessBuildWithReport`，callbackOrder 300）
   按 `Assets/Editor/HwAdsIosConfig.json` 在导出 Xcode 后写入 Info.plist（ATS / GADApplicationIdentifier /

@@ -13,7 +13,7 @@ namespace Jlyt.HwAds.Editor
     ///
     /// - "检测更新": compares
     ///     * the local module snapshot (resolved by Package Manager) with the remote git tag it should
-    ///       point to (https://github.com/Herschy0829/com.jlyt.hwsdk, tag v0.11.0), and
+    ///       point to (https://github.com/Herschy0829/com.jlyt.hwsdk, tag v0.11.1), and
     ///     * upstream SDK releases (artwl/hw_maxsdk_android & hw_maxsdk_ios) with the module baselines.
     /// - "一键更新": when the module tag moved to a newer commit, purge the stale local package cache,
     ///   re-resolve from git and let HwBridgeAutoSync re-write the bridge files / gradle managed regions
@@ -23,7 +23,7 @@ namespace Jlyt.HwAds.Editor
     public static class HwUpdater
     {
         const string RepoApi = "https://api.github.com/repos/Herschy0829/com.jlyt.hwsdk";
-        const string TagRef = "v0.11.0";
+        const string TagRef = "v0.11.1";
         const string AndroidUpstreamApi = "https://api.github.com/repos/artwl/hw_maxsdk_android/releases/latest";
         const string IosUpstreamApi = "https://api.github.com/repos/artwl/hw_maxsdk_ios/releases/latest";
 
