@@ -1,6 +1,6 @@
 # com.jlyt.hwsdk 接入与升级 SOP
 
-> 基线：Android 9.8.82 / iOS 9.8.83（上游），包版本 0.10.x。
+> 基线：Android 9.8.82 / iOS 9.8.83（上游），包版本 0.11.x。
 > 前置阅读：《HWSDK模块化分析与落地方案.md》《HWSDK模块设计规范v1.md》（在 IsLand 工程 Docs/ 下）。
 
 ## 〇、Unity 版本兼容矩阵
@@ -23,7 +23,7 @@
 
 1. **加依赖**：`Packages/manifest.json`
    ```json
-   "com.jlyt.hwsdk": "https://github.com/Herschy0829/com.jlyt.hwsdk.git#hw-9.8.82"
+   "com.jlyt.hwsdk": "https://github.com/Herschy0829/com.jlyt.hwsdk.git#v0.11.0"
    ```
    本地联调可先写 `"com.jlyt.hwsdk": "file:../com.jlyt.hwsdk"`（相对路径指向包目录），上线前换成 git URL。
 
@@ -62,8 +62,16 @@
 5. **菜单动作**：`Window/JLYTSDK/`
    - `Sync Android Gradle Templates + Install Native Bridges`：把版本清单写入 mainTemplate/settingsTemplate 的托管段，并把 Java/ObjC 桥源文件安装到 `Assets/Plugins/Android|iOS`（哈希校验，幂等）；
    - `Diagnostics / Validate Project`：检查 jar 重复、托管段、minSdk（≥24）、配置件、桥源文件是否就位；
-   - `Import iOS SDK Release (zip)…`：把官方 iOS zip 导入 `Assets/Plugins/iOS/HwAdsNative/V9.8.83`（仅 framework 二进制，仓库不存）。
+   - `Import iOS SDK Release (zip)…`：把官方 iOS zip 导入 `Assets/Plugins/iOS/HwAdsNative/V9.8.83`（仅 framework 二进制，仓库不存）；
+   - `iOS 出包配置…`：编辑 `Assets/Editor/HwAdsIosConfig.json`，控制 iOS 导出后的 Info.plist 写入与三个 plist 拷贝。
    iOS 框架二进制统一存放点待定（共享盘/对象存储 + sha256），届时把 URL 写进 importer。
+
+6. **iOS 出包自动化（可选，0.11.0+）**：
+   - 创建 `Assets/Editor/HwAdsIosConfig.json` 后，`HwIosPostProcessBuild`（callbackOrder 300，排在 EazyGF `IOSetting` 的 100 之后）会在导出 Xcode 时：
+     - 写 `Info.plist`：ATS、`GADApplicationIdentifier`、`GADIsAdManagerApp`、ATT 文案、GA 默认同意、`SKAdNetworkItems`（内置 258 条 + 追加，合并去重）；
+     - 拷贝 `GoogleService-Info.plist` / `AppLovin-Settings.plist` / `hw-services.plist`（`Assets/` 或 `Assets/Plugins/iOS/`）到 Xcode 工程并加入主 Target。
+   - 只做上面两项；`-ObjC`、系统库（§6.3）、Swift 桥接（§7）仍需手工或游戏侧脚本处理。
+   - 已有自研 iOS 后处理的工程（如 IsLand/SuperNaturalSchool 的 EazyGF）请先确认是否要下线旧逻辑，避免同一 plist key 被写两遍。
 
 ## 二、升级上游 SDK
 
@@ -74,7 +82,7 @@
    - 替换 `Plugins/Android/hwads_<ver>.jar`；
    - 若桥接口变化（如 init 参数），同步 `Runtime/Platform/*` 与 `Plugins/Android/HWAdsBridge.java`、`Plugins/iOS/HwAdsInterface.m`；
 2. `CHANGELOG.md` 记一行（依赖 diff + 迁移检查点）。
-3. 打 tag：包版本 `0.10.x` + 上游 tag `hw-9.8.XX`。
+3. 打 tag：包版本 `0.11.x` + git tag `v0.11.x`（Android/iOS 上游基线仍记在 `HwSdkVersions` / `HwIosFrameworkImporter`）。
 4. 各工程：manifest 指向新 tag（或引用默认分支后 UPM Update）→ `Window/JLYTSDK → Sync Android Gradle Templates` → `Diagnostics` 通过 → 按下方回归清单冒烟。
 
 ## 三、回归清单
@@ -88,6 +96,9 @@
 - 首启隐私（CMP/ICM）、断网与广告失败分支
 - Android 导出工程构建（含 hw-services/applovin_settings/network_security_config 是否已拷贝）
 - iOS：HwAdsFramework + DependenceSDK 链接、启动无崩溃
+- iOS Info.plist：ATS / GADApplicationIdentifier / ATT / GA 默认值 / SKAdNetwork 条数
+- iOS 三个 plist：GoogleService-Info / AppLovin-Settings / hw-services 已进入 app bundle
+- iOS 动态库：Embed & Sign、`-ObjC`、§6.3 系统库
 
 ## 四、已知注意点
 

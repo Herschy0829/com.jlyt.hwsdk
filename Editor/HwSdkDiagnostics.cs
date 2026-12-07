@@ -70,6 +70,23 @@ namespace Jlyt.HwAds.Editor
                 }
             }
 
+            // 5. iOS build automation (opt-in): only validate the plists when the project opted in.
+            if (EditorUserBuildSettings.activeBuildTarget == BuildTarget.iOS)
+            {
+                var iosCfg = HwIosBuildConfig.Load();
+                if (iosCfg != null && iosCfg.enabled && iosCfg.copyPerProjectPlists)
+                {
+                    foreach (string name in HwIosBuildConfig.PerProjectPlistNames)
+                    {
+                        if (!System.IO.File.Exists("Assets/" + name) &&
+                            !System.IO.File.Exists("Assets/Plugins/iOS/" + name))
+                        {
+                            issues.Add($"Missing iOS per-project plist: {name} (Assets/ or Assets/Plugins/iOS/).");
+                        }
+                    }
+                }
+            }
+
             return issues;
         }
 

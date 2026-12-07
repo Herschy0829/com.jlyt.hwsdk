@@ -7,6 +7,16 @@
 
 ## Upstream version log (module changelog template)
 
+### 0.11.0 — 2026-12-07
+- 新增 iOS 出包自动化（可选，opt-in）：`Editor/HwIosPostProcessBuild.cs`（`IPostprocessBuildWithReport`，callbackOrder 300）
+  按 `Assets/Editor/HwAdsIosConfig.json` 在导出 Xcode 后写入 Info.plist（ATS / GADApplicationIdentifier /
+  GADIsAdManagerApp / ATT 文案 / 四个 GA 默认同意 / SKAdNetworkItems）并把
+  `GoogleService-Info.plist`、`AppLovin-Settings.plist`、`hw-services.plist` 拷入工程主 Target。
+- 内置 258 条 SKAdNetwork 标识（来源：官方 iOS 接入文档），配置可追加，合并去重、幂等。
+- 新增 `Window/JLYTSDK → iOS 出包配置…` 窗口（`HwIosBuildConfigWindow`），诊断增加配置/plist 缺失检查。
+- 说明：`-ObjC`、§6.3 系统库、§7 Swift 桥接仍不在本模块自动处理范围内。
+- 发布 tag 改为语义化版本 `v0.11.0`（此前 `hw-9.8.82` 仍指 0.10.0）。
+
 ### 0.10.0 — 2026-12-02
 - Android 基线 9.8.68 → **9.8.82**：替换 `hwads_9.8.82.jar`（minSdk 24 不变）；依赖清单按官方 9.8.82 demo 更新
   （applovin 13.7.0、bidmachine 3.8.0.1、chartboost 9.14.1.1、fyber 8.5.1.0、google 25.5.0.0、facebook 6.22.0.1、

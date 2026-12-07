@@ -1,0 +1,316 @@
+#if UNITY_IOS
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using UnityEditor;
+using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
+using UnityEditor.iOS.Xcode;
+using UnityEngine;
+
+namespace Jlyt.HwAds.Editor
+{
+    /// <summary>
+    /// iOS Xcode post-build integration for the settings listed in the official "iOS SDK 接入步骤
+    /// (Unity2019 后)" document: Info.plist keys, SKAdNetworkItems, and copying the per-project
+    /// GoogleService-Info.plist / AppLovin-Settings.plist / hw-services.plist into the Xcode project.
+    ///
+    /// Opt-in: only runs when <see cref="HwIosBuildConfig.AssetPath"/> exists in the host project.
+    /// callbackOrder 300 runs after game-side post-processors (e.g. EazyGF IOSetting uses 100), so the
+    /// values written here win when both are present.
+    /// </summary>
+    public sealed class HwIosPostProcessBuild : IPostprocessBuildWithReport
+    {
+        public int callbackOrder => 300;
+
+        public void OnPostprocessBuild(BuildReport report)
+        {
+            if (report.summary.platform != BuildTarget.iOS)
+            {
+                return;
+            }
+
+            var cfg = HwIosBuildConfig.Load();
+            if (cfg == null)
+            {
+                Debug.Log("[Jlyt.HwAds] iOS build config not found (" + HwIosBuildConfig.AssetPath +
+                          "): Info.plist automation / per-project plist copy skipped.");
+                return;
+            }
+
+            if (!cfg.enabled)
+            {
+                Debug.Log("[Jlyt.HwAds] iOS build config disabled: Info.plist automation / plist copy skipped.");
+                return;
+            }
+
+            HwIosBuildApplier.Apply(report.summary.outputPath, cfg);
+        }
+    }
+
+    /// <summary>Pure(ish) Xcode project mutations, exposed separately so they can be exercised by tests.</summary>
+    public static class HwIosBuildApplier
+    {
+        static readonly string[] PerProjectPlists = HwIosBuildConfig.PerProjectPlistNames;
+
+        public static void Apply(string projectPath, HwIosBuildConfig cfg)
+        {
+            if (cfg == null)
+            {
+                throw new ArgumentNullException(nameof(cfg));
+            }
+
+            if (string.IsNullOrEmpty(projectPath) || !Directory.Exists(projectPath))
+            {
+                Debug.LogError("[Jlyt.HwAds] iOS post-build: Xcode project folder not found: " + projectPath);
+                return;
+            }
+
+            var log = new List<string>();
+            string infoPlist = Path.Combine(projectPath, "Info.plist");
+            ApplyInfoPlist(infoPlist, cfg, log);
+
+            if (cfg.copyPerProjectPlists)
+            {
+                CopyPerProjectPlists(projectPath, log);
+            }
+
+            Debug.Log("[Jlyt.HwAds] iOS post-build applied (" + cfg.GetType().Name + "):\n" + string.Join("\n", log.ToArray()));
+        }
+
+        /// <summary>Info.plist only, used by the post-build step and by tests.</summary>
+        public static void ApplyInfoPlist(string infoPlistPath, HwIosBuildConfig cfg)
+        {
+            ApplyInfoPlist(infoPlistPath, cfg, new List<string>());
+        }
+
+        static void ApplyInfoPlist(string infoPlistPath, HwIosBuildConfig cfg, List<string> log)
+        {
+            if (!File.Exists(infoPlistPath))
+            {
+                Debug.LogError("[Jlyt.HwAds] iOS post-build: Info.plist not found: " + infoPlistPath);
+                return;
+            }
+
+            var plist = new PlistDocument();
+            plist.ReadFromString(File.ReadAllText(infoPlistPath, Encoding.UTF8));
+            PlistElementDict root = plist.root;
+            if (root == null)
+            {
+                Debug.LogError("[Jlyt.HwAds] iOS post-build: Info.plist root is not a dictionary.");
+                return;
+            }
+
+            if (cfg.allowArbitraryLoads)
+            {
+                PlistElementDict ats;
+                if (root.values.TryGetValue("NSAppTransportSecurity", out PlistElement existing) &&
+                    existing is PlistElementDict existingDict)
+                {
+                    ats = existingDict;
+                }
+                else
+                {
+                    ats = root.CreateDict("NSAppTransportSecurity");
+                }
+
+                ats.SetBoolean("NSAllowsArbitraryLoads", true);
+                log.Add("Info.plist: NSAppTransportSecurity.NSAllowsArbitraryLoads = true");
+            }
+
+            if (!string.IsNullOrEmpty(cfg.gadApplicationIdentifier))
+            {
+                root.SetString("GADApplicationIdentifier", cfg.gadApplicationIdentifier.Trim());
+                log.Add("Info.plist: GADApplicationIdentifier = " + cfg.gadApplicationIdentifier.Trim());
+            }
+            else
+            {
+                Debug.LogWarning("[Jlyt.HwAds] iOS post-build: GADApplicationIdentifier is empty in " +
+                                 HwIosBuildConfig.AssetPath + "; AdMob may fail to initialize.");
+            }
+
+            root.SetBoolean("GADIsAdManagerApp", true);
+
+            if (!string.IsNullOrEmpty(cfg.attDescription))
+            {
+                root.SetString("NSUserTrackingUsageDescription", cfg.attDescription);
+                log.Add("Info.plist: NSUserTrackingUsageDescription set");
+            }
+
+            if (cfg.setGoogleAnalyticsDefaults)
+            {
+                root.SetBoolean("GOOGLE_ANALYTICS_DEFAULT_ALLOW_ANALYTICS_STORAGE", cfg.allowAnalyticsStorage);
+                root.SetBoolean("GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_STORAGE", cfg.allowAdStorage);
+                root.SetBoolean("GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_USER_DATA", cfg.allowAdUserData);
+                root.SetBoolean("GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS",
+                    cfg.allowAdPersonalizationSignals);
+                log.Add("Info.plist: GOOGLE_ANALYTICS_DEFAULT_ALLOW_* consent defaults written");
+            }
+
+            int added = MergeSkAdNetwork(root, cfg.extraSkAdNetworkIdentifiers);
+            log.Add("Info.plist: SKAdNetworkItems +" + added + " (module list " +
+                    HwSdkSkAdNetworkItems.Ids.Length + ")");
+
+            File.WriteAllText(infoPlistPath, plist.WriteToString(), new UTF8Encoding(false));
+        }
+
+        static int MergeSkAdNetwork(PlistElementDict root, IEnumerable<string> extraIds)
+        {
+            PlistElementArray array;
+            if (root.values.TryGetValue("SKAdNetworkItems", out PlistElement existing) &&
+                existing is PlistElementArray existingArray)
+            {
+                array = existingArray;
+            }
+            else
+            {
+                array = root.CreateArray("SKAdNetworkItems");
+            }
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (PlistElement element in array.values)
+            {
+                if (element is PlistElementDict dict &&
+                    dict.values.TryGetValue("SKAdNetworkIdentifier", out PlistElement idValue) &&
+                    idValue is PlistElementString idString)
+                {
+                    seen.Add(idString.value);
+                }
+                else if (element is PlistElementString plain)
+                {
+                    seen.Add(plain.value);
+                }
+            }
+
+            int added = 0;
+            foreach (string raw in EnumerateIds(extraIds))
+            {
+                string id = Normalize(raw);
+                if (id == null || !seen.Add(id))
+                {
+                    continue;
+                }
+
+                PlistElementDict entry = array.AddDict();
+                entry.SetString("SKAdNetworkIdentifier", id);
+                added++;
+            }
+
+            return added;
+        }
+
+        static IEnumerable<string> EnumerateIds(IEnumerable<string> extraIds)
+        {
+            foreach (string id in HwSdkSkAdNetworkItems.Ids)
+            {
+                yield return id;
+            }
+
+            if (extraIds == null)
+            {
+                yield break;
+            }
+
+            foreach (string id in extraIds)
+            {
+                yield return id;
+            }
+        }
+
+        static string Normalize(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return null;
+            }
+
+            string id = raw.Trim();
+            return id.IndexOf('.') >= 0 ? id : id + ".skadnetwork";
+        }
+
+        static void CopyPerProjectPlists(string projectPath, List<string> log)
+        {
+            var copied = new List<string>();
+            foreach (string name in PerProjectPlists)
+            {
+                string src = FindProjectFile(name);
+                if (src == null)
+                {
+                    log.Add("plist: missing " + name + " (expected Assets/" + name +
+                            " or Assets/Plugins/iOS/" + name + ")");
+                    continue;
+                }
+
+                string dst = Path.Combine(projectPath, name);
+                if (!File.Exists(dst))
+                {
+                    File.Copy(src, dst);
+                    log.Add("plist: copied " + name);
+                }
+                else
+                {
+                    log.Add("plist: already present " + name);
+                }
+
+                copied.Add(name);
+            }
+
+            if (copied.Count == 0)
+            {
+                return;
+            }
+
+            string pbxPath = PBXProject.GetPBXProjectPath(projectPath);
+            if (!File.Exists(pbxPath))
+            {
+                Debug.LogError("[Jlyt.HwAds] iOS post-build: project.pbxproj not found: " + pbxPath);
+                return;
+            }
+
+            var project = new PBXProject();
+            project.ReadFromFile(pbxPath);
+            string mainTarget = project.GetUnityMainTargetGuid();
+
+            bool changed = false;
+            foreach (string name in copied)
+            {
+                string guid = project.FindFileGuidByProjectPath(name);
+                if (!string.IsNullOrEmpty(guid))
+                {
+                    continue;
+                }
+
+                guid = project.AddFile(name, name, PBXSourceTree.Source);
+                project.AddFileToBuild(mainTarget, guid);
+                changed = true;
+                log.Add("Xcode: added " + name + " to the main target");
+            }
+
+            if (changed)
+            {
+                project.WriteToFile(pbxPath);
+            }
+        }
+
+        static string FindProjectFile(string name)
+        {
+            string[] candidates =
+            {
+                Path.Combine(Application.dataPath, name),
+                Path.Combine(Application.dataPath, "Plugins/iOS", name),
+            };
+
+            foreach (string path in candidates)
+            {
+                if (File.Exists(path))
+                {
+                    return path;
+                }
+            }
+
+            return null;
+        }
+    }
+}
+#endif

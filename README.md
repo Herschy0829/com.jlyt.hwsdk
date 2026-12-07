@@ -15,7 +15,22 @@ Shared Unity package for the HW / GameBrain monetization SDK (AppLovin MAX based
 - `Native/` — authoritative native bridge sources installed into the host project by the Editor tool:
   `Android/HWAdsBridge.java` -> `Assets/Plugins/Android/`, `iOS/HwAdsInterface.{h,m}` -> `Assets/Plugins/iOS/`.
 - `Editor/` — per-version dependency manifest, gradle template writer/diagnostics, native bridge installer,
-  Android export patcher, iOS framework importer, one-click project setup menus.
+  Android export patcher, iOS framework importer, iOS post-build (Info.plist / plist copy), one-click project setup menus.
+
+## iOS 出包自动化（0.11.0+，可选）
+
+`Editor/HwIosPostProcessBuild.cs`（`IPostprocessBuildWithReport`，callbackOrder 300）在导出 Xcode 工程后，
+按 `Assets/Editor/HwAdsIosConfig.json` 自动：
+
+- 写 `Info.plist`：`NSAppTransportSecurity.NSAllowsArbitraryLoads`、`GADApplicationIdentifier`、
+  `GADIsAdManagerApp`、`NSUserTrackingUsageDescription`、四个 `GOOGLE_ANALYTICS_DEFAULT_ALLOW_*`、
+  `SKAdNetworkItems`（模块内置 258 条 + 配置追加，合并去重）；
+- 把 `GoogleService-Info.plist` / `AppLovin-Settings.plist` / `hw-services.plist` 从 `Assets/` 或
+  `Assets/Plugins/iOS/` 拷到 Xcode 工程并加入主 Target（缺失只告警，不中断出包）。
+
+用法：`Window/JLYTSDK → iOS 出包配置…` 创建/编辑配置。**只有配置文件存在且 `enabled=true` 时才执行**
+（已有自研 iOS 后处理、例如 EazyGF `IOSetting` 的工程可以先不创建，避免重复写 plist）。
+它**不处理** `-ObjC`、系统库和 Swift 桥接——这三项仍按官方文档手工/游戏侧脚本处理。
 
 ## Unity version compatibility
 
@@ -42,6 +57,8 @@ Shared Unity package for the HW / GameBrain monetization SDK (AppLovin MAX based
 ## Per-project configuration (never commit into this package)
 
 - `Assets/hw-services.json`, `Assets/google-services.json`
+- `Assets/GoogleService-Info.plist`, `Assets/AppLovin-Settings.plist`, `Assets/hw-services.plist`（或放 `Assets/Plugins/iOS/`）
+- `Assets/Editor/HwAdsIosConfig.json`（iOS 出包自动化配置，由工具窗口生成）
 - `Assets/Editor/raw/applovin_settings.json`, `Assets/Editor/xml/network_security_config.xml`
 - AppLovin API key (in launcher template, project side)
 - `HwAdsSdkConfig` values: `gameBrainIdAndroid` (e.g. "392"), `gameBrainIdIos` (e.g. 393), `appToken`, `channel`;
@@ -50,7 +67,7 @@ Shared Unity package for the HW / GameBrain monetization SDK (AppLovin MAX based
 ## Quick start (consumer project)
 
 1. Add dependency in `Packages/manifest.json`:
-   `"com.jlyt.hwsdk": "https://github.com/Herschy0829/com.jlyt.hwsdk.git#hw-9.8.82"`
+   `"com.jlyt.hwsdk": "https://github.com/Herschy0829/com.jlyt.hwsdk.git#v0.11.0"`
    > Note: the repo is **public** — anyone can read/clone it, so consumers need no credentials.
    > **Write access is restricted**: only the owner and explicitly added collaborators can push;
    > `main` is protected (pull request with ≥1 review required, force-push/delete disabled).

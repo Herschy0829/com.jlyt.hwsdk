@@ -62,7 +62,7 @@ namespace Jlyt.HwAds.Editor
         readonly Dictionary<string, bool> _groupFold = new Dictionary<string, bool>();
 
         const string RepoUrl = "https://github.com/Herschy0829/com.jlyt.hwsdk";
-        const string RepoTag = "#hw-9.8.82";
+        const string RepoTag = "#v0.11.0";
 
         // ---------------------------------------------------------------- open
 
@@ -353,6 +353,27 @@ namespace Jlyt.HwAds.Editor
                     : "未导入 V" + HwIosFrameworkImporter.ExpectedIosVersion + "（约 85MB，不入 git）",
                 fix = "运行工具“导入 iOS SDK Release (zip)”选择 HwAds_iOS_V9.8.83.zip",
             });
+
+            var iosCfg = HwIosBuildConfig.Load();
+            string missingPlists = iosCfg != null && iosCfg.copyPerProjectPlists ? MissingIosPlists() : null;
+            g.items.Add(new CheckItem
+            {
+                name = "iOS 出包配置（Info.plist / plist 拷贝）",
+                state = iosCfg == null ? CheckState.Missing
+                      : !iosCfg.enabled ? CheckState.Warn
+                      : missingPlists == null ? CheckState.Ok : CheckState.Warn,
+                detail = iosCfg == null
+                    ? "未创建 " + HwIosBuildConfig.AssetPath + "：出包不自动写 Info.plist / 不拷贝 plist"
+                    : !iosCfg.enabled
+                        ? "配置存在但已禁用（enabled=false）"
+                        : missingPlists == null
+                            ? "已启用；出包自动写 Info.plist + 拷贝 3 个 plist"
+                            : "已启用；缺少源文件：" + missingPlists,
+                fix = "填写 GADApplicationIdentifier / ATT / 隐私地址，并确认 3 个 plist 放在 Assets 或 Assets/Plugins/iOS",
+                quickFixLabel = "打开配置",
+                quickFix = HwIosBuildConfigWindow.Open,
+            });
+
             g.items.Add(new CheckItem
             {
                 name = "构建环境",
@@ -360,6 +381,20 @@ namespace Jlyt.HwAds.Editor
                 detail = "iOS 构建需在 macOS + Xcode 上进行；导入工具在任意平台都可将 framework 就位",
             });
             return g;
+        }
+
+        static string MissingIosPlists()
+        {
+            var missing = new List<string>();
+            foreach (string name in HwIosBuildConfig.PerProjectPlistNames)
+            {
+                if (!File.Exists("Assets/" + name) && !File.Exists("Assets/Plugins/iOS/" + name))
+                {
+                    missing.Add(name);
+                }
+            }
+
+            return missing.Count == 0 ? null : string.Join("、", missing.ToArray());
         }
 
         CheckGroup BuildToolchainGroup(PlatformMode platform)
@@ -526,6 +561,12 @@ namespace Jlyt.HwAds.Editor
                 name = "导入 iOS SDK Release (zip)",
                 description = "选择官方 HwAds_iOS_V9.8.83.zip（约85MB），解包 framework 到 Assets/Plugins/iOS/HwAdsNative（二进制不入 git）。iOS 构建前必须执行。",
                 execute = HwIosFrameworkImporter.Import,
+            });
+            _tools.Add(new ToolEntry
+            {
+                name = "iOS 出包配置（Info.plist / plist 拷贝）",
+                description = "编辑 Assets/Editor/HwAdsIosConfig.json：GADApplicationIdentifier、ATT 文案、ATS、GA 默认同意、SKAdNetwork 追加；保存后 iOS 出包自动应用。",
+                execute = HwIosBuildConfigWindow.Open,
             });
         }
 
@@ -714,7 +755,7 @@ namespace Jlyt.HwAds.Editor
 
                     GUILayout.FlexibleSpace();
                     EditorGUILayout.LabelField(
-                        HwUpdater.ModuleUpdateAvailable ? "发现新版本" : "跟随标签 hw-9.8.82",
+                        HwUpdater.ModuleUpdateAvailable ? "发现新版本" : "跟随标签 v0.11.0",
                         HwUpdater.ModuleUpdateAvailable ? WarnStyle : DetailStyle,
                         GUILayout.Width(220));
                 }
