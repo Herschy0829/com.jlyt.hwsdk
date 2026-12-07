@@ -54,6 +54,15 @@ namespace Jlyt.HwAds.Editor
         [Tooltip("Copies GoogleService-Info.plist / AppLovin-Settings.plist / hw-services.plist into the Xcode project.")]
         public bool copyPerProjectPlists = true;
 
+        [Tooltip("Ensures OTHER_LDFLAGS contains -ObjC on the app and UnityFramework targets.")]
+        public bool ensureObjCLinkerFlag = true;
+
+        [Tooltip("Adds the system frameworks / .tbd libraries required by the official iOS integration doc.")]
+        public bool addSystemFrameworks = true;
+
+        [Tooltip("Logs a warning when one of the documented dynamic frameworks is not in the Embed Frameworks phase.")]
+        public bool verifyEmbeddedFrameworks = true;
+
         [Tooltip("Additional SKAdNetwork identifiers, merged with the module's bundled list.")]
         public string[] extraSkAdNetworkIdentifiers = new string[0];
 

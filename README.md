@@ -17,7 +17,7 @@ Shared Unity package for the HW / GameBrain monetization SDK (AppLovin MAX based
 - `Editor/` — per-version dependency manifest, gradle template writer/diagnostics, native bridge installer,
   Android export patcher, iOS framework importer, iOS post-build (Info.plist / plist copy), one-click project setup menus.
 
-## iOS 出包自动化（0.11.0+，可选）
+## iOS 出包自动化（0.12.0+，可选）
 
 `Editor/HwIosPostProcessBuild.cs`（`IPostprocessBuildWithReport`，callbackOrder 300）在导出 Xcode 工程后，
 按 `Assets/Editor/HwAdsIosConfig.json` 自动：
@@ -26,11 +26,15 @@ Shared Unity package for the HW / GameBrain monetization SDK (AppLovin MAX based
   `GADIsAdManagerApp`、`NSUserTrackingUsageDescription`、四个 `GOOGLE_ANALYTICS_DEFAULT_ALLOW_*`、
   `SKAdNetworkItems`（模块内置 258 条 + 配置追加，合并去重）；
 - 把 `GoogleService-Info.plist` / `AppLovin-Settings.plist` / `hw-services.plist` 从 `Assets/` 或
-  `Assets/Plugins/iOS/` 拷到 Xcode 工程并加入主 Target（缺失只告警，不中断出包）。
+  `Assets/Plugins/iOS/` 拷到 Xcode 工程并加入主 Target（缺失只告警，不中断出包）；
+- 补 `-ObjC`（主 Target / UnityFramework）和文档 §6.3 的系统库：`AdServices`、`AdSupport`、`StoreKit`、
+  `CoreTelephony`、`WebKit`、`AppTrackingTransparency`、`MobileCoreServices`、`MessageUI`、`SafariServices`
+  以及 `libbz2/libresolv.9/libc++abi/libsqlite3/libz.tbd`（已存在则跳过）；
+- 校验文档 §6.4 的动态库是否在 `Embed Frameworks` 里，缺失只告警（不强行改工程）。
 
 用法：`Window/JLYTSDK → iOS 出包配置…` 创建/编辑配置。**只有配置文件存在且 `enabled=true` 时才执行**
 （已有自研 iOS 后处理、例如 EazyGF `IOSetting` 的工程可以先不创建，避免重复写 plist）。
-它**不处理** `-ObjC`、系统库和 Swift 桥接——这三项仍按官方文档手工/游戏侧脚本处理。
+仍不处理：Swift 桥接（§7）、dSYM 上传（§2.3）、ATT 多语言文案。
 
 ## Unity version compatibility
 
@@ -67,7 +71,7 @@ Shared Unity package for the HW / GameBrain monetization SDK (AppLovin MAX based
 ## Quick start (consumer project)
 
 1. Add dependency in `Packages/manifest.json`:
-   `"com.jlyt.hwsdk": "https://github.com/Herschy0829/com.jlyt.hwsdk.git#v0.11.1"`
+   `"com.jlyt.hwsdk": "https://github.com/Herschy0829/com.jlyt.hwsdk.git#v0.12.0"`
    > Note: the repo is **public** — anyone can read/clone it, so consumers need no credentials.
    > **Write access is restricted**: only the owner and explicitly added collaborators can push;
    > `main` is protected (pull request with ≥1 review required, force-push/delete disabled).

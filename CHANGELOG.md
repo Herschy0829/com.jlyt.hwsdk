@@ -7,6 +7,16 @@
 
 ## Upstream version log (module changelog template)
 
+### 0.12.0 — 2026-12-07
+- iOS 出包自动化补齐官方文档 §6.2/§6.3/§6.4：
+  - 确保主 Target 与 UnityFramework 的 `OTHER_LDFLAGS` 含 `-ObjC`；
+  - 补 §6.3 系统库：`AdServices` / `AdSupport` / `StoreKit` / `CoreTelephony` / `WebKit` /
+    `AppTrackingTransparency` / `MobileCoreServices` / `MessageUI` / `SafariServices`，以及
+    `libbz2` / `libresolv.9` / `libc++abi` / `libsqlite3` / `libz.tbd`；已存在则跳过；
+  - 校验 §6.4 动态库是否在 `Embed Frameworks`，缺失只告警（不改工程）；
+  - `HwAdsIosConfig.json` 新增 `ensureObjCLinkerFlag` / `addSystemFrameworks` / `verifyEmbeddedFrameworks` 开关与窗口 UI。
+- 仍未做：§7 Swift 桥接、§2.3 dSYM 上传、§5.3 ATT 多语言文案。
+
 ### 0.11.1 — 2026-12-07
 - 修复：`HwAdsIosConfig.json` 的读写改用 `Application.dataPath` 绝对路径（不再依赖出包时的工作目录）。
 - 配置窗口改用 `HwIosBuildConfig.Exists` / `FullPath`，避免相对路径在 `RevealInFinder`/存在性判断上的歧义。

@@ -54,6 +54,56 @@ namespace Jlyt.HwAds.Editor
     {
         static readonly string[] PerProjectPlists = HwIosBuildConfig.PerProjectPlistNames;
 
+        /// <summary>System frameworks required by the official iOS integration doc §6.3.</summary>
+        static readonly string[] SystemFrameworks =
+        {
+            "AdServices.framework",
+            "AdSupport.framework",
+            "StoreKit.framework",
+            "CoreTelephony.framework",
+            "WebKit.framework",
+            "AppTrackingTransparency.framework",
+            "CoreGraphics.framework",
+            "Foundation.framework",
+            "UIKit.framework",
+            "QuartzCore.framework",
+            "MobileCoreServices.framework",
+            "AVFoundation.framework",
+            "AudioToolbox.framework",
+            "CoreMedia.framework",
+            "CoreMotion.framework",
+            "MessageUI.framework",
+            "SystemConfiguration.framework",
+            "SafariServices.framework",
+        };
+
+        /// <summary>System libraries required by the official iOS integration doc §6.3.</summary>
+        static readonly string[] SystemLibraries =
+        {
+            "libbz2.tbd",
+            "libresolv.9.tbd",
+            "libc++abi.tbd",
+            "libsqlite3.tbd",
+            "libz.tbd",
+        };
+
+        /// <summary>Dynamic frameworks the doc asks to set to Embed &amp; Sign (§6.4).</summary>
+        static readonly string[] DocumentedDynamicFrameworks =
+        {
+            "AdSurgeSDK.framework",
+            "ALAdSurgeCustomAdapter.framework",
+            "AdjustOdmPlugin.framework",
+            "AdjustSdk.framework",
+            "AdjustSigSdk.framework",
+            "AppLovinSDK.framework",
+            "HyprMX.framework",
+            "InMobiSDK.framework",
+            "MolocoSDK.framework",
+            "OMSDK_Pubmatic.framework",
+            "OpenWrapSDK.framework",
+            "OMSDK_Appodeal.framework",
+        };
+
         public static void Apply(string projectPath, HwIosBuildConfig cfg)
         {
             if (cfg == null)
@@ -76,7 +126,164 @@ namespace Jlyt.HwAds.Editor
                 CopyPerProjectPlists(projectPath, log);
             }
 
+            ApplyXcodeSettings(projectPath, cfg, log);
+
+            if (cfg.verifyEmbeddedFrameworks)
+            {
+                VerifyEmbeddedFrameworks(projectPath, log);
+            }
+
             Debug.Log("[Jlyt.HwAds] iOS post-build applied (" + cfg.GetType().Name + "):\n" + string.Join("\n", log.ToArray()));
+        }
+
+        static void ApplyXcodeSettings(string projectPath, HwIosBuildConfig cfg, List<string> log)
+        {
+            string pbxPath = PBXProject.GetPBXProjectPath(projectPath);
+            if (!File.Exists(pbxPath))
+            {
+                Debug.LogError("[Jlyt.HwAds] iOS post-build: project.pbxproj not found: " + pbxPath);
+                return;
+            }
+
+            var project = new PBXProject();
+            project.ReadFromFile(pbxPath);
+            string mainTarget = project.GetUnityMainTargetGuid();
+            string frameworkTarget = project.GetUnityFrameworkTargetGuid();
+            string pbxText = File.ReadAllText(pbxPath);
+
+            bool changed = false;
+            if (cfg.ensureObjCLinkerFlag)
+            {
+                bool mainChanged = EnsureObjC(project, mainTarget);
+                bool frameworkChanged = EnsureObjC(project, frameworkTarget);
+                if (mainChanged || frameworkChanged)
+                {
+                    log.Add("Xcode: ensured -ObjC linker flag");
+                }
+
+                changed |= mainChanged || frameworkChanged;
+            }
+
+            if (cfg.addSystemFrameworks)
+            {
+                int added = AddMissingSystemLibraries(project, frameworkTarget, pbxText, log);
+                changed |= added > 0;
+            }
+
+            if (changed)
+            {
+                project.WriteToFile(pbxPath);
+            }
+        }
+
+        static bool EnsureObjC(PBXProject project, string targetGuid)
+        {
+            if (string.IsNullOrEmpty(targetGuid))
+            {
+                return false;
+            }
+
+            string flags = project.GetBuildPropertyForAnyConfig(targetGuid, "OTHER_LDFLAGS");
+            if (!string.IsNullOrEmpty(flags) && flags.Contains("-ObjC"))
+            {
+                return false;
+            }
+
+            project.AddBuildProperty(targetGuid, "OTHER_LDFLAGS", "-ObjC");
+            return true;
+        }
+
+        static int AddMissingSystemLibraries(PBXProject project, string targetGuid, string pbxText, List<string> log)
+        {
+            if (string.IsNullOrEmpty(targetGuid))
+            {
+                return 0;
+            }
+
+            int added = 0;
+            foreach (string name in SystemFrameworks)
+            {
+                // The text check also covers frameworks already referenced by another target.
+                if (pbxText.Contains(name) || project.ContainsFramework(targetGuid, name))
+                {
+                    continue;
+                }
+
+                project.AddFrameworkToProject(targetGuid, name, IsWeakFramework(name));
+                log.Add("Xcode: linked " + name + (IsWeakFramework(name) ? " (weak)" : ""));
+                added++;
+            }
+
+            foreach (string name in SystemLibraries)
+            {
+                if (pbxText.Contains(name) || project.ContainsFramework(targetGuid, name))
+                {
+                    continue;
+                }
+
+                project.AddFrameworkToProject(targetGuid, name, false);
+                log.Add("Xcode: linked " + name);
+                added++;
+            }
+
+            if (added == 0)
+            {
+                log.Add("Xcode: system frameworks already linked");
+            }
+
+            return added;
+        }
+
+        static bool IsWeakFramework(string name)
+        {
+            // Introduced after Unity's default iOS deployment target, so weak-link them.
+            return name == "AdServices.framework" ||
+                   name == "AdSupport.framework" ||
+                   name == "AppTrackingTransparency.framework";
+        }
+
+        static void VerifyEmbeddedFrameworks(string projectPath, List<string> log)
+        {
+            string pbxPath = PBXProject.GetPBXProjectPath(projectPath);
+            if (!File.Exists(pbxPath))
+            {
+                return;
+            }
+
+            string text = File.ReadAllText(pbxPath);
+            var missing = new List<string>();
+            int present = 0;
+            foreach (string name in DocumentedDynamicFrameworks)
+            {
+                // Skip frameworks that are not part of the imported SDK version.
+                if (!text.Contains(name))
+                {
+                    continue;
+                }
+
+                present++;
+                if (!text.Contains(name + " in Embed Frameworks"))
+                {
+                    missing.Add(name);
+                }
+            }
+
+            if (present == 0)
+            {
+                log.Add("Embed Frameworks: no documented dynamic frameworks present in this project (skipped)");
+                return;
+            }
+
+            if (missing.Count == 0)
+            {
+                log.Add("Embed Frameworks: all " + present + " documented dynamic frameworks are embedded");
+                return;
+            }
+
+            string message = "Dynamic frameworks missing from Embed Frameworks: " + string.Join(", ", missing.ToArray()) +
+                             ". Check the framework .meta (AddToEmbeddedBinaries) / Unity iOS plugin import.";
+            log.Add("WARNING: " + message);
+            Debug.LogWarning("[Jlyt.HwAds] " + message);
         }
 
         /// <summary>Info.plist only, used by the post-build step and by tests.</summary>

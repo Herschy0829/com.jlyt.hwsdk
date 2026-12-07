@@ -82,6 +82,15 @@ namespace Jlyt.HwAds.Editor
             }
 
             EditorGUILayout.Space();
+            EditorGUILayout.LabelField("Xcode 构建设置", EditorStyles.boldLabel);
+            _cfg.ensureObjCLinkerFlag = EditorGUILayout.ToggleLeft(
+                "确保 -ObjC（UnityFramework / 主 Target）", _cfg.ensureObjCLinkerFlag);
+            _cfg.addSystemFrameworks = EditorGUILayout.ToggleLeft(
+                "补 §6.3 系统库（AdServices/AdSupport/StoreKit 等 + .tbd）", _cfg.addSystemFrameworks);
+            _cfg.verifyEmbeddedFrameworks = EditorGUILayout.ToggleLeft(
+                "校验 §6.4 动态库已在 Embed Frameworks（只告警，不改工程）", _cfg.verifyEmbeddedFrameworks);
+
+            EditorGUILayout.Space();
             EditorGUILayout.LabelField("每工程 plist 拷贝", EditorStyles.boldLabel);
             _cfg.copyPerProjectPlists = EditorGUILayout.ToggleLeft(
                 "拷贝 3 个 plist 到 Xcode 工程", _cfg.copyPerProjectPlists);
