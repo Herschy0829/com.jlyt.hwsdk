@@ -7,7 +7,7 @@
 
 ## Upstream version log (module changelog template)
 
-### Unreleased
+### 0.12.1 — 2026-12-08
 - Android diagnostics check Manifest permissions and application metadata by XML name and location. Gradle template sync installs the Crashlytics plugin for the root and launcher and preserves an existing version.
 - iOS export checks framework links on UnityFramework and checks dynamic framework copies and CodeSignOnCopy on the main app. Confirmed static archives only need a link.
 - Rewarded and interstitial presentation requests finish once. Structured results distinguish unavailable, failure, and close, and include native error details when available.
