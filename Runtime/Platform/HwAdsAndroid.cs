@@ -1,6 +1,5 @@
 #if UNITY_ANDROID && !UNITY_EDITOR
 using System;
-using System.Collections.Generic;
 using Jlyt.HwAds.Internal;
 using UnityEngine;
 
@@ -9,14 +8,15 @@ namespace Jlyt.HwAds.Platform
     /// <summary>
     /// Android implementation. Talks to com.unity3d.player.HWAdsBridge (Java) which forwards
     /// to com.hw.hwadssdk.HwAdsInterface inside hwads_<version>.jar.
-    /// Listener proxies are kept alive for the whole session (GC safety).
+    /// At most one registered listener per format is retained for native diagnostics.
     /// </summary>
     internal sealed class HwAdsAndroid : IHwAdsPlatform
     {
         const string BridgeClass = "com.unity3d.player.HWAdsBridge";
 
         AndroidJavaObject _bridge;
-        readonly List<AndroidJavaProxy> _aliveProxies = new List<AndroidJavaProxy>();
+        HwAndroidRewardProxy _rewardListener;
+        HwAndroidInterstitialProxy _interListener;
         AndroidJavaObject _context;
 
         AndroidJavaObject Bridge => _bridge ?? (_bridge =
@@ -44,24 +44,57 @@ namespace Jlyt.HwAds.Platform
 
         public bool IsRewardReady => Bridge.Call<bool>("isRewardLoaded");
 
-        public void ShowReward(string placement, Action<bool> completed)
+        public void ShowReward(string placement, Action<HwAdsShowResult> completed)
         {
-            var listener = new HwAndroidRewardProxy(completed);
-            _aliveProxies.Add(listener);
-            Bridge.Call("setRewardListener", listener);
-            Bridge.Call("showReward", placement);
-        }
+            if (!IsRewardReady)
+            {
+                completed(HwAdsShowResult.NotReady(placement));
+                return;
+            }
 
-        // ---------- interstitial ---------------------------------------------
+            var listener = new HwAndroidRewardProxy(placement, completed);
+            _rewardListener = listener;
+            try
+            {
+                Bridge.Call("showRewardRequest", placement, listener);
+            }
+            catch
+            {
+                listener.Clear();
+                throw;
+            }
+        }
 
         public bool IsInterstitialReady => Bridge.Call<bool>("isInterLoaded");
 
-        public void ShowInterstitial(Action<bool> closed)
+        public void ShowInterstitial(Action<HwAdsShowResult> completed)
         {
-            var listener = new HwAndroidInterstitialProxy(closed);
-            _aliveProxies.Add(listener);
-            Bridge.Call("setInterListener", listener);
-            Bridge.Call("showInter");
+            if (!IsInterstitialReady)
+            {
+                completed(HwAdsShowResult.NotReady(string.Empty));
+                return;
+            }
+
+            var listener = new HwAndroidInterstitialProxy(completed);
+            _interListener = listener;
+            try
+            {
+                Bridge.Call("showInterstitialRequest", listener);
+            }
+            catch
+            {
+                listener.Clear();
+                throw;
+            }
+        }
+
+        public string GetFirebaseABTestValue()
+        {
+            using (var sdk = new AndroidJavaClass("com.hw.hwadssdk.HwAdsInterface"))
+            {
+                string value = sdk.CallStatic<string>("HwFirebaseABTestValue");
+                return string.IsNullOrWhiteSpace(value) ? null : value;
+            }
         }
 
         // ---------- tracking / reporting --------------------------------------
@@ -83,7 +116,7 @@ namespace Jlyt.HwAds.Platform
         public void TrackAdjustWithParams(string token, string timestamp, string session, string version)
         {
             // Android bridge has no 4-extra-param variant; fall back to the plain event.
-            Debug.LogWarning($"[Jlyt.HwAds] TrackAdjustWithParams is iOS-only; fallback TrackAdjust({token})");
+            Debug.LogWarning("[Jlyt.HwAds] Android is using an Adjust event without extra parameters.");
             TrackAdjust(token, string.Empty, string.Empty, string.Empty);
         }
 
@@ -102,93 +135,98 @@ namespace Jlyt.HwAds.Platform
         const string RewardJavaInterface = "com.hw.hwadssdk.HwAdsRewardVideoListener";
         const string InterJavaInterface = "com.hw.hwadssdk.HwAdsInterstitialListener";
 
-        sealed class HwAndroidRewardProxy : AndroidJavaProxy
+        abstract class HwAndroidAdProxy : AndroidJavaProxy
         {
-            readonly Action<bool> _completed;
-            bool _hasReward;
+            readonly HwAdsAdType _type;
+            protected readonly string Placement;
+            Action<HwAdsShowResult> _completed;
 
-            public HwAndroidRewardProxy(Action<bool> completed) : base(RewardJavaInterface)
+            protected HwAndroidAdProxy(string javaInterface, HwAdsAdType type, string placement,
+                Action<HwAdsShowResult> completed) : base(javaInterface)
             {
+                _type = type;
+                Placement = placement;
                 _completed = completed;
             }
 
-            void onRewardedVideoLoadSuccess() { }
+            protected bool IsPending => _completed != null;
 
-            void onRewardedVideoLoadFailure()
+            public void Clear() => _completed = null;
+
+            protected void Finish(HwAdsShowResult result)
             {
-                HwAdsMainThread.Post(() => HwAdsSdk.Instance.ReportAdFailure(
-                    HwAdsAdType.Rewarded, HwAdsAdStage.Load, -1, "rewarded load failed"));
+                var callback = _completed;
+                Clear();
+                callback?.Invoke(result);
             }
 
-            // 9.8.82+ default method carrying the native error code/message.
-            void onRewardedVideoLoadFailure(int errorCode, string errorMessage)
+            protected void ReportFailure(HwAdsAdStage stage, int code, string message)
             {
-                int code = errorCode;
-                string message = errorMessage;
-                HwAdsMainThread.Post(() => HwAdsSdk.Instance.ReportAdFailure(
-                    HwAdsAdType.Rewarded, HwAdsAdStage.Load, code, message));
+                if (stage != HwAdsAdStage.Load && !IsPending)
+                    return;
+
+                var error = new HwAdsAdError(_type, stage, code, message);
+                HwAdsSdk.Instance.ReportAdFailure(_type, stage, code, message);
+                if (stage != HwAdsAdStage.Load)
+                    Finish(HwAdsShowResult.Failed(Placement, error));
             }
 
-            void onRewardedVideoStarted() { }
-
-            void onRewardedVideoPlaybackError()
-            {
-                _hasReward = false;
-                HwAdsMainThread.Post(() => HwAdsSdk.Instance.ReportAdFailure(
-                    HwAdsAdType.Rewarded, HwAdsAdStage.Playback, -1, "rewarded playback error"));
-            }
-
-            void onRewardedVideoClicked() { }
-
-            void onRewardedVideoClosed()
-            {
-                bool ok = _hasReward;
-                HwAdsMainThread.Post(() => _completed?.Invoke(ok));
-            }
-
-            void onRewardedVideoCompleted()
-            {
-                _hasReward = true;
-            }
-
-            // Abstract on the Java listener since 9.8.68; must be implemented or the proxy throws.
-            void onAdRevenuePaid(double revenue)
-            {
-                double value = revenue;
-                HwAdsMainThread.Post(() => HwAdsSdk.Instance.ReportAdRevenue(HwAdsAdType.Rewarded, value));
-            }
+            protected void ReportRevenue(double revenue) =>
+                HwAdsMainThread.Post(() => HwAdsSdk.Instance.ReportAdRevenue(_type, revenue));
         }
 
-        sealed class HwAndroidInterstitialProxy : AndroidJavaProxy
+        sealed class HwAndroidRewardProxy : HwAndroidAdProxy
         {
-            readonly Action<bool> _closed;
+            bool _hasReward;
 
-            public HwAndroidInterstitialProxy(Action<bool> closed) : base(InterJavaInterface)
+            public HwAndroidRewardProxy(string placement, Action<HwAdsShowResult> completed)
+                : base(RewardJavaInterface, HwAdsAdType.Rewarded, placement, completed) { }
+
+            public void onRewardedVideoLoadSuccess() { }
+
+            public void onRewardedVideoLoadFailure() => onRewardedVideoLoadFailure(-1, null);
+
+            public void onRewardedVideoLoadFailure(int errorCode, string errorMessage) =>
+                HwAdsMainThread.Post(() => ReportFailure(HwAdsAdStage.Load, errorCode, "rewarded load failed"));
+
+            public void onRewardedVideoStarted() { }
+
+            public void onRewardedVideoPlaybackError() =>
+                HwAdsMainThread.Post(() => ReportFailure(HwAdsAdStage.Playback, -1, "rewarded playback failed"));
+
+            public void onRewardedVideoClicked() { }
+
+            public void onRewardedVideoClosed() => HwAdsMainThread.Post(() => Finish(_hasReward
+                ? HwAdsShowResult.Completed(Placement)
+                : HwAdsShowResult.ClosedNoReward(Placement)));
+
+            public void onRewardedVideoCompleted() => HwAdsMainThread.Post(() => _hasReward = IsPending);
+
+            public void onAdRevenuePaid(double revenue) => ReportRevenue(revenue);
+        }
+
+        sealed class HwAndroidInterstitialProxy : HwAndroidAdProxy
+        {
+            bool _shown;
+
+            public HwAndroidInterstitialProxy(Action<HwAdsShowResult> closed)
+                : base(InterJavaInterface, HwAdsAdType.Interstitial, string.Empty, closed) { }
+
+            public void onInterstitialLoaded() { }
+            public void onInterstitialShown() => HwAdsMainThread.Post(() => _shown = true);
+            public void onInterstitialClicked() { }
+
+            public void onInterstitialFailed() => HwAdsMainThread.Post(() =>
             {
-                _closed = closed;
-            }
+                // 9.8.82 shares this callback between loading and displaying.
+                var stage = IsPending && !_shown ? HwAdsAdStage.Show : HwAdsAdStage.Load;
+                ReportFailure(stage, -1, "interstitial failed");
+            });
 
-            void onInterstitialLoaded() { }
-            void onInterstitialShown() { }
-            void onInterstitialClicked() { }
+            public void onInterstitialDismissed(bool isFborAdmob) =>
+                HwAdsMainThread.Post(() => Finish(HwAdsShowResult.InterstitialCompleted()));
 
-            void onInterstitialFailed()
-            {
-                HwAdsMainThread.Post(() => HwAdsSdk.Instance.ReportAdFailure(
-                    HwAdsAdType.Interstitial, HwAdsAdStage.Load, -1, "interstitial load failed"));
-            }
-
-            void onInterstitialDismissed(bool var1)
-            {
-                HwAdsMainThread.Post(() => _closed?.Invoke(true));
-            }
-
-            // Abstract on the Java listener; must be implemented or the proxy throws.
-            void onAdRevenuePaid(double revenue)
-            {
-                double value = revenue;
-                HwAdsMainThread.Post(() => HwAdsSdk.Instance.ReportAdRevenue(HwAdsAdType.Interstitial, value));
-            }
+            public void onAdRevenuePaid(double revenue) => ReportRevenue(revenue);
         }
     }
 }

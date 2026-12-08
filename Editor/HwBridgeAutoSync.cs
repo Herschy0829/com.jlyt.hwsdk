@@ -91,6 +91,9 @@ namespace Jlyt.HwAds.Editor
             HwGradleSync.SyncBaseProjectTemplate(out string baseLog);
             logs.AppendLine(baseLog);
 
+            HwGradleSync.SyncLauncherTemplate(out string launcherLog);
+            logs.AppendLine(launcherLog);
+
             EditorPrefs.SetString(SyncStateKey, signature);
 
             if (upgradeRequested)

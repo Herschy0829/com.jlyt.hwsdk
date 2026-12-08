@@ -14,10 +14,12 @@ namespace Jlyt.HwAds.Platform
         // ---------- native entry points (must match HwAdsInterface.m) ----------
 
         [DllImport("__Internal")] static extern void initHwSDK(int serverURL, bool isFirebase, bool isABTestOpen, bool isMerge);
-        [DllImport("__Internal")] static extern void showHwInterAd();
-        [DllImport("__Internal")] static extern bool isHwInterAdLoaded();
-        [DllImport("__Internal")] static extern void showHwRewardAd(string rewardTag);
-        [DllImport("__Internal")] static extern bool isHwRewardAdLoaded();
+        [DllImport("__Internal")] static extern int tryShowHwInterRequest(long requestId);
+        [DllImport("__Internal")] [return: MarshalAs(UnmanagedType.I1)] static extern bool isHwInterAdLoaded();
+        [DllImport("__Internal")] static extern int tryShowHwRewardRequest(string rewardTag, long requestId);
+        [DllImport("__Internal")] [return: MarshalAs(UnmanagedType.I1)] static extern bool isHwRewardAdLoaded();
+        [DllImport("__Internal")] static extern IntPtr copyHwFirebaseABTestValue();
+        [DllImport("__Internal")] static extern void freeHwFirebaseABTestValue(IntPtr value);
         [DllImport("__Internal")] static extern void hwAnalyticsPurchase(string dollars, string currency, string productId, string productName, int purchaseType, string orderId, string purchaseToken);
         [DllImport("__Internal")] static extern void adJustEvent(string token);
         [DllImport("__Internal")] static extern void adJustEventWithParam(string token, string stamp, string session, string version);
@@ -26,11 +28,8 @@ namespace Jlyt.HwAds.Platform
         [DllImport("__Internal")] static extern void setRemoveAdsStatus(bool value);
         [DllImport("__Internal")] static extern void trackRewardButtonClick(string value);
 
-        HwAdsSdkConfig _cfg;
-
         public void Init(HwAdsSdkConfig cfg)
         {
-            _cfg = cfg;
             HwAdsIosHost.EnsureCreated();
             initHwSDK(cfg.gameBrainIdIos, cfg.useFirebase, cfg.abTestOpen, cfg.isMergeProduct);
         }
@@ -44,22 +43,31 @@ namespace Jlyt.HwAds.Platform
 
         public bool IsRewardReady => isHwRewardAdLoaded();
 
-        public void ShowReward(string placement, Action<bool> completed)
-        {
-            HwAdsIosHost.EnsureCreated();
-            HwAdsIosHost.SetRewardCallback(completed);
-            showHwRewardAd(placement);
-        }
-
-        // ---------- interstitial ---------------------------------------------
+        public void ShowReward(string placement, Action<HwAdsShowResult> completed) =>
+            HwAdsIosHost.EnsureCreated().Show(HwAdsAdType.Rewarded, placement,
+                id => tryShowHwRewardRequest(placement, id), completed);
 
         public bool IsInterstitialReady => isHwInterAdLoaded();
 
-        public void ShowInterstitial(Action<bool> closed)
+        public void ShowInterstitial(Action<HwAdsShowResult> completed) =>
+            HwAdsIosHost.EnsureCreated().Show(HwAdsAdType.Interstitial, string.Empty,
+                tryShowHwInterRequest, completed);
+
+        public string GetFirebaseABTestValue()
         {
-            HwAdsIosHost.EnsureCreated();
-            HwAdsIosHost.SetInterCallback(closed);
-            showHwInterAd();
+            IntPtr nativeValue = copyHwFirebaseABTestValue();
+            if (nativeValue == IntPtr.Zero)
+                return null;
+
+            try
+            {
+                string value = Marshal.PtrToStringUTF8(nativeValue);
+                return string.IsNullOrWhiteSpace(value) ? null : value;
+            }
+            finally
+            {
+                freeHwFirebaseABTestValue(nativeValue);
+            }
         }
 
         // ---------- tracking / reporting --------------------------------------

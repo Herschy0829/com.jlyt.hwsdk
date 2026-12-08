@@ -6,135 +6,190 @@
 //
 
 #import "HwAdsInterface.h"
+#import <dispatch/dispatch.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
 #import <FirebaseAnalytics/FirebaseAnalytics.h>
 #import "AdjustSdk/ADJEvent.h"
 #import "AdjustSdk/Adjust.h"
 
 extern void UnitySendMessage(const char *obj, const char *method, const char *msg);
 
+typedef struct {
+    int64_t requestId;
+    BOOL appeared;
+    BOOL rewarded;
+    BOOL failed;
+} HwAdsPresentation;
+
+static void SendPresentationResult(const char *method, int64_t requestId, NSString *result)
+{
+    NSString *payload = requestId < 0 ? result :
+        [NSString stringWithFormat:@"%lld|%@", (long long)requestId, result];
+    UnitySendMessage("HwAdsBridge", method, payload.UTF8String);
+}
+
+static void FailPresentation(HwAdsPresentation *state, const char *method, NSString *stage, NSInteger code, BOOL awaitClose)
+{
+    if (state->requestId == 0 || state->failed)
+        return;
+
+    int64_t requestId = state->requestId;
+    BOOL shouldDrain = awaitClose || state->appeared;
+    state->failed = YES;
+    state->rewarded = NO;
+    // A playback failure can still be followed by close. Keep its native slot
+    // occupied until that close is consumed, since HwAds callbacks have no ad identity.
+    if (!shouldDrain)
+        *state = (HwAdsPresentation){0};
+    SendPresentationResult(method, requestId, [NSString stringWithFormat:@"%@|%ld", stage, (long)code]);
+}
+
+@interface HwAdsInterface ()
+- (BOOL)beginReward:(int64_t)requestId;
+- (BOOL)beginInterstitial:(int64_t)requestId;
+- (BOOL)canShowReward;
+- (BOOL)canShowInterstitial;
+@end
+
 @implementation HwAdsInterface
-static HwAdsInterface *hwAdsInterfaceInstance;
-+ (id) sharedInstance{
-    if(hwAdsInterfaceInstance == nil){
-        NSLog(@"shareInstance");
-        hwAdsInterfaceInstance = [[self alloc] init];
-    }
-    return hwAdsInterfaceInstance;
+{
+    HwAdsPresentation _reward;
+    HwAdsPresentation _interstitial;
 }
-#pragma MARK HwAdsDelegate-激励广告的代理方法
 
-//加载成功  添加delegate
-bool hasReward=false;
-- (void)hwAdsRewardedVideoLoadSuccess{
-    NSLog(@"callback-hwAdsRewardedVideoLoadSuccess");
++ (id)sharedInstance
+{
+    static HwAdsInterface *instance;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ instance = [[self alloc] init]; });
+    return instance;
 }
-//加载失败
-- (void)hwAdsRewardedVideoLoadFailWithErrorCode:(NSInteger)errorCode{
-    NSLog(@"callback-hwAdsRewardedVideoLoadFailWithErrorCode:%ld", (long)errorCode);
+
+- (BOOL)canShowReward
+{
+    @synchronized (self) { return _reward.requestId == 0; }
+}
+
+- (BOOL)canShowInterstitial
+{
+    @synchronized (self) { return _interstitial.requestId == 0; }
+}
+
+- (BOOL)beginReward:(int64_t)requestId
+{
+    @synchronized (self) {
+        if (_reward.requestId != 0 || requestId == 0)
+            return NO;
+        _reward = (HwAdsPresentation){ .requestId = requestId };
+        return YES;
+    }
+}
+
+- (BOOL)beginInterstitial:(int64_t)requestId
+{
+    @synchronized (self) {
+        if (_interstitial.requestId != 0 || requestId == 0)
+            return NO;
+        _interstitial = (HwAdsPresentation){ .requestId = requestId };
+        return YES;
+    }
+}
+
+- (void)hwAdsRewardedVideoLoadSuccess {}
+- (void)hwAdsRewardedVideoLoadFailWithErrorCode:(NSInteger)errorCode
+{
     NSString *payload = [NSString stringWithFormat:@"load|%ld", (long)errorCode];
-    UnitySendMessage("HwAdsBridge", "RewardFail", [payload UTF8String]);
+    UnitySendMessage("HwAdsBridge", "RewardFail", payload.UTF8String);
 }
-//播放失败，不给奖励
-- (void)hwAdsRewardedVideoPlayFailWithErrorCode:(NSInteger)errorCode{
-    NSLog(@"callback-hwAdsRewardedVideoPlayFailWithErrorCode:%ld", (long)errorCode);
-    hasReward=false;
-    NSString *payload = [NSString stringWithFormat:@"playback|%ld", (long)errorCode];
-    UnitySendMessage("HwAdsBridge", "RewardFail", [payload UTF8String]);
-}
-//广告展示
-- (void)hwAdsRewardedVideoDidAppear{
-    NSLog(@"callback-hwAdsRewardedVideoDidAppear");
 
+- (void)hwAdsRewardedVideoPlayFailWithErrorCode:(NSInteger)errorCode
+{
+    @synchronized (self) { FailPresentation(&_reward, "RewardFail", @"playback", errorCode, YES); }
 }
-//广告关闭
-- (void)hwAdsRewardedVideoClose{
-    NSLog(@"callback-hwAdsRewardedVideoClos");
-    if(hasReward){
-        UnitySendMessage("HwAdsBridge", "RewardCallBack", "true");
-    }else{
-        UnitySendMessage("HwAdsBridge", "RewardCallBack", "false");
+
+- (void)hwAdsRewardedVideoDidAppear
+{
+    @synchronized (self) {
+        if (_reward.requestId != 0 && !_reward.failed)
+            _reward.appeared = YES;
     }
-    
-
 }
-//广告被点击
-- (void)hwAdsRewardedVideoClick{
-    NSLog(@"callback-hwAdsRewardedVideoClick");
 
-}
-//广告播放完成，给奖励，最好在这里做标记，在close中给奖励
+- (void)hwAdsRewardedVideoWillAppear {}
+- (void)hwAdsRewardedVideoClick {}
+
 - (void)hwAdsRewardedVideoGiveReward
 {
-    NSLog(@"callback-hwAdsRewardedVideoGiveReward");
-    hasReward=true;
-
+    @synchronized (self) {
+        if (_reward.appeared && !_reward.failed)
+            _reward.rewarded = YES;
+    }
 }
-//广告即将展示，建议在收到这个回调时，暂停游戏；
-- (void)hwAdsRewardedVideoWillAppear{
-    NSLog(@"callback-hwAdsRewardedVideoWillAppear");
 
+- (void)hwAdsRewardedVideoClose
+{
+    @synchronized (self) {
+        // A close before this request appeared may belong to a prior presentation.
+        if (!_reward.appeared && !_reward.failed)
+            return;
+
+        HwAdsPresentation presentation = _reward;
+        _reward = (HwAdsPresentation){0};
+        if (!presentation.failed)
+            SendPresentationResult("RewardCallBack", presentation.requestId, presentation.rewarded ? @"true" : @"false");
+    }
 }
-//获取激励广告收入
-- (void)hwAdsRewardedVideoPayRevenueForAd:(double)revenue{
-    NSLog(@"callback-hwAdsRewardedVideoPayRevenueForAd:%f", revenue);
+
+- (void)hwAdsInterstitialLoadSuccess {}
+- (void)hwAdsInterstitialLoadFail
+{
+    UnitySendMessage("HwAdsBridge", "InterFail", "load|-1");
+}
+
+- (void)hwAdsInterstitialClick {}
+- (void)hwAdsInterstitialShow
+{
+    @synchronized (self) {
+        if (_interstitial.requestId != 0 && !_interstitial.failed)
+            _interstitial.appeared = YES;
+    }
+}
+
+- (void)hwAdsInterstitialClose
+{
+    @synchronized (self) {
+        if (!_interstitial.appeared)
+            return;
+
+        HwAdsPresentation presentation = _interstitial;
+        _interstitial = (HwAdsPresentation){0};
+        if (!presentation.failed)
+            SendPresentationResult("InterCallBack", presentation.requestId, @"close");
+    }
+}
+
+- (void)hwAdsInterstitialFailToShowWithErrorCode:(NSInteger)errorCode
+{
+    @synchronized (self) { FailPresentation(&_interstitial, "InterFail", @"show", errorCode, NO); }
+}
+
+- (void)hwAdsRewardedVideoPayRevenueForAd:(double)revenue
+{
     NSString *payload = [NSString stringWithFormat:@"%.6f", revenue];
-    UnitySendMessage("HwAdsBridge", "RewardRevenue", [payload UTF8String]);
+    UnitySendMessage("HwAdsBridge", "RewardRevenue", payload.UTF8String);
 }
-#pragma MARK--BANNE广告的代理方法
-- (void)hwAdsBannerLoadSuccess{
-    NSLog(@"callback-hwAdsBannerLoadSuccess");
 
-}
-#pragma MARK -插屏广告的代理
-//插屏加载
-- (void)hwAdsInterstitialLoadSuccess{
-    NSLog(@"callback-hwAdsInterstitialLoadSuccess");
-
-}
-//加载失败
-- (void)hwAdsInterstitialLoadFail{
-    NSLog(@"callback-hwAdsInterstitialLoadFail");
-
-}
-//插屏点击 add 3.0
-- (void)hwAdsInterstitialClick{
-    NSLog(@"callback-hwAdsInterstitialClick");
-
-}
-//插屏播放 add 3.0
-- (void)hwAdsInterstitialShow{
-    NSLog(@"callback-hwAdsInterstitialShow");
-
-}
-//插屏关闭 add 3.0
-- (void)hwAdsInterstitialClose{
-    NSLog(@"callback-hwAdsInterstitialClose");
-    UnitySendMessage("HwAdsBridge", "InterCallBack", "close");
-
-}
-//插屏展示失败 add 9.5.2（9.8.83 带错误码）
-- (void)hwAdsInterstitialFailToShowWithErrorCode:(NSInteger)errorCode{
-    NSLog(@"callback-hwAdsInterstitialFailToShowWithErrorCode:%ld", (long)errorCode);
-    NSString *payload = [NSString stringWithFormat:@"show|%ld", (long)errorCode];
-    UnitySendMessage("HwAdsBridge", "InterFail", [payload UTF8String]);
-}
-//获取插屏广告收入
-- (void)hwAdsInterstitialPayRevenueForAd:(double)revenue{
-    NSLog(@"callback-hwAdsInterstitialPayRevenueForAd:%f", revenue);
+- (void)hwAdsInterstitialPayRevenueForAd:(double)revenue
+{
     NSString *payload = [NSString stringWithFormat:@"%.6f", revenue];
-    UnitySendMessage("HwAdsBridge", "InterRevenue", [payload UTF8String]);
+    UnitySendMessage("HwAdsBridge", "InterRevenue", payload.UTF8String);
 }
+
+- (void)hwAdsBannerLoadSuccess {}
 @end
-void getCountryCode(){
-    NSString *deviceName = [[UIDevice currentDevice] name];
-    NSString *deviceCountryCode = [[UIDevice currentDevice] systemVersion];
-    
-    NSString *lanarr = NSLocaleCountryCode;
-    NSLog(@"deviceName %@ ",deviceName);
-    NSLog(@"deviceCountryCode %@",deviceCountryCode);
-    NSLog(@"lanarr %@",lanarr);
-}
-
 
 void initHwSDK(int serverURL, BOOL isFirebase, BOOL isABTestOpen, BOOL isMerge){
 
@@ -160,20 +215,55 @@ void hideHwBannerAd(){
 BOOL isHwBannerAdLoaded(){
     return [[HwAds instance] isBannerLoad];
 }
-//inter
-void showHwInterAd(){
-    [[HwAds instance] showInter];
+BOOL isHwInterAdLoaded()
+{
+    return [[HwAdsInterface sharedInstance] canShowInterstitial] && [[HwAds instance] isInterLoad];
 }
-BOOL isHwInterAdLoaded(){
-    return [[HwAds instance] isInterLoad];
-}
-//reward
-void showHwRewardAd(char * tag){
-    [[HwAds instance] showReward:[NSString stringWithUTF8String:tag]];
 
+int tryShowHwInterRequest(int64_t requestId)
+{
+    if (!isHwInterAdLoaded() || ![[HwAdsInterface sharedInstance] beginInterstitial:requestId])
+        return 0;
+    [[HwAds instance] showInter];
+    return 1;
 }
-BOOL isHwRewardAdLoaded(){
-    return [[HwAds instance] isRewardLoad];
+
+void showHwInterAd()
+{
+    tryShowHwInterRequest(-1);
+}
+
+BOOL isHwRewardAdLoaded()
+{
+    return [[HwAdsInterface sharedInstance] canShowReward] && [[HwAds instance] isRewardLoad];
+}
+
+int tryShowHwRewardRequest(const char *tag, int64_t requestId)
+{
+    if (!tag || !isHwRewardAdLoaded() || ![[HwAdsInterface sharedInstance] beginReward:requestId])
+        return 0;
+    [[HwAds instance] showReward:[NSString stringWithUTF8String:tag]];
+    return 1;
+}
+
+void showHwRewardAd(char *tag)
+{
+    tryShowHwRewardRequest(tag, -1);
+}
+
+char *copyHwFirebaseABTestValue(void)
+{
+    HwAds *sdk = [HwAds instance];
+    if (![sdk respondsToSelector:@selector(getFirebaseAbTestGroup)])
+        return NULL;
+
+    NSString *value = [sdk getFirebaseAbTestGroup];
+    return value.length > 0 ? strdup(value.UTF8String) : NULL;
+}
+
+void freeHwFirebaseABTestValue(char *value)
+{
+    free(value);
 }
 
 //内购打点
@@ -206,8 +296,8 @@ void firebaseEvent(char * eventName,char * eventKey ,char * eventValue){
 }
 
 //sdk版本号
-char  hwSdkVersion(){
-    NSString * version =[[HwAds instance] sdkVersion];
+const char *hwSdkVersion(){
+    NSString * version =[HwAds sdkVersion];
 
     return [version UTF8String];
 }
@@ -237,11 +327,10 @@ void isAdJustInit(UnityBoolCallback callback) {
     [Adjust adidWithCompletionHandler:^(NSString * _Nullable adid) {
         BOOL success = (adid != nil);
         
-        NSLog(@"HWLog: Adjust初始化id获取%@，ID: %@", success ? @"成功" : @"失败", adid ?: @"nil");
         
         // 调用传入的回调函数，传递布尔值表示操作成功或失败
         if (callback) {
-            callback(true);
+            callback(success);
         }
     }];
 }

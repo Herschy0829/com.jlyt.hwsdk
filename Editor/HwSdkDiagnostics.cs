@@ -12,8 +12,9 @@ namespace Jlyt.HwAds.Editor
             var issues = new List<string>();
 
             // 1. legacy jar files still living in the host project (would duplicate the SDK classes).
-            var oldJars = System.IO.Directory.GetFiles("Assets/Plugins/Android", "hwads_*.jar")
-                ?? new string[0];
+            var oldJars = System.IO.Directory.Exists("Assets/Plugins/Android")
+                ? System.IO.Directory.GetFiles("Assets/Plugins/Android", "hwads_*.jar")
+                : System.Array.Empty<string>();
             foreach (var jar in oldJars)
             {
                 string name = System.IO.Path.GetFileName(jar);
@@ -40,6 +41,9 @@ namespace Jlyt.HwAds.Editor
             {
                 issues.Add("baseProjectTemplate.gradle AppLovin Quality plugin version is not " + HwSdkVersions.AppLovinQualityPluginClasspath + ".");
             }
+
+            issues.AddRange(HwCrashlyticsGradle.CollectIssues());
+            issues.AddRange(HwAndroidManifestChecks.CollectIssues(HwAndroidManifestChecks.ManifestPath));
 
             // 2b. host native bridge sources installed & matching the package version.
             if (!HwNativeBridgeInstaller.HostFilesUpToDate())

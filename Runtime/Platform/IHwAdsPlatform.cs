@@ -12,11 +12,12 @@ namespace Jlyt.HwAds.Platform
         void SetUserId(string userId);
 
         bool IsRewardReady { get; }
-        void ShowReward(string placement, Action<bool> completed);
+        void ShowReward(string placement, Action<HwAdsShowResult> completed);
 
         bool IsInterstitialReady { get; }
-        void ShowInterstitial(Action<bool> closed);
+        void ShowInterstitial(Action<HwAdsShowResult> closed);
 
+        string GetFirebaseABTestValue();
         void TrackRewardButtonClick(string slot);
         void SetAdsRemoved(bool removed);
         void ReportPurchase(HwAdsPurchase purchase);

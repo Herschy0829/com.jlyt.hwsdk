@@ -3,6 +3,7 @@ using System.IO;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEditor.Callbacks;
 using UnityEngine;
 
 namespace Jlyt.HwAds.Editor
@@ -15,6 +16,17 @@ namespace Jlyt.HwAds.Editor
     public class HwAndroidExportPatcher : IPostprocessBuildWithReport
     {
         public int callbackOrder => 900;
+
+        [PostProcessBuild(10000)]
+        static void VerifyExport(BuildTarget target, string outputPath)
+        {
+            if (target != BuildTarget.Android || !EditorUserBuildSettings.exportAsGoogleAndroidProject)
+                return;
+
+            foreach (string issue in HwCrashlyticsGradle.CollectIssues(
+                         Path.Combine(outputPath, "build.gradle"), Path.Combine(outputPath, "launcher/build.gradle")))
+                Debug.LogWarning("[Jlyt.HwAds] Exported Gradle project: " + issue);
+        }
 
         public void OnPostprocessBuild(BuildReport report)
         {

@@ -88,7 +88,7 @@ namespace Jlyt.HwAds.Editor
             _cfg.addSystemFrameworks = EditorGUILayout.ToggleLeft(
                 "补 §6.3 系统库（AdServices/AdSupport/StoreKit 等 + .tbd）", _cfg.addSystemFrameworks);
             _cfg.verifyEmbeddedFrameworks = EditorGUILayout.ToggleLeft(
-                "校验 §6.4 动态库已在 Embed Frameworks（只告警，不改工程）", _cfg.verifyEmbeddedFrameworks);
+                "校验动态库的 UnityFramework 链接，以及主 App 的 Embed & Sign（仅告警）", _cfg.verifyEmbeddedFrameworks);
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("每工程 plist 拷贝", EditorStyles.boldLabel);

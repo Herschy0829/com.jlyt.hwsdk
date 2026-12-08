@@ -62,9 +62,16 @@ namespace Jlyt.HwAds
         public readonly HwAdsShowResultCode code;
         public readonly bool rewarded;
         public readonly string placement;
+        public readonly HwAdsAdError? error;
 
         public HwAdsShowResult(HwAdsShowResultCode code, bool rewarded, string placement)
+            : this(code, rewarded, placement, null)
         {
+        }
+
+        HwAdsShowResult(HwAdsShowResultCode code, bool rewarded, string placement, HwAdsAdError? error)
+        {
+            this.error = error;
             this.code = code;
             this.rewarded = rewarded;
             this.placement = placement;
@@ -73,6 +80,8 @@ namespace Jlyt.HwAds
         public static HwAdsShowResult Completed(string placement) => new HwAdsShowResult(HwAdsShowResultCode.ShownCompleted, true, placement);
         public static HwAdsShowResult ClosedNoReward(string placement) => new HwAdsShowResult(HwAdsShowResultCode.ClosedWithoutReward, false, placement);
         public static HwAdsShowResult NotReady(string placement) => new HwAdsShowResult(HwAdsShowResultCode.NotReady, false, placement);
+        internal static HwAdsShowResult InterstitialCompleted() => new HwAdsShowResult(HwAdsShowResultCode.ShownCompleted, false, string.Empty);
+        internal static HwAdsShowResult Failed(string placement, HwAdsAdError error) => new HwAdsShowResult(HwAdsShowResultCode.Failed, false, placement, error);
         public static HwAdsShowResult Failed(string placement) => new HwAdsShowResult(HwAdsShowResultCode.Failed, false, placement);
     }
 }

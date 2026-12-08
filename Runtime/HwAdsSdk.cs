@@ -113,80 +113,75 @@ namespace Jlyt.HwAds
             }
         }
 
-        // -------------------------------------------------------------- reward
+        bool _showInProgress;
 
-        public bool IsRewardReady
-        {
-            get
-            {
-                if (!_initialized)
-                {
-                    return false;
-                }
+        public bool IsRewardReady => _initialized && !_showInProgress && _platform.IsRewardReady;
 
-                return _platform.IsRewardReady;
-            }
-        }
+        public void ShowReward(string placement, Action<bool> completed) =>
+            ShowRewardWithResult(placement, result => completed?.Invoke(result.rewarded));
 
-        public void ShowReward(string placement, Action<bool> completed)
-        {
-            if (string.IsNullOrEmpty(placement) || !Ready())
-            {
-                completed?.Invoke(false);
-                return;
-            }
-
-            _platform.ShowReward(placement, completed);
-        }
-
-        /// <summary>Variant exposing a structured result; distinct name keeps lambda calls on the bool overload unambiguous.</summary>
         public void ShowRewardWithResult(string placement, Action<HwAdsShowResult> completed)
         {
-            if (completed == null)
+            if (string.IsNullOrEmpty(placement))
             {
-                ShowReward(placement, (Action<bool>)null);
+                completed?.Invoke(HwAdsShowResult.NotReady(placement ?? string.Empty));
                 return;
             }
 
-            if (string.IsNullOrEmpty(placement) || !_initialized)
-            {
-                completed(HwAdsShowResult.NotReady(placement ?? string.Empty));
-                return;
-            }
-
-            ShowReward(placement, ok =>
-            {
-                completed(ok
-                    ? HwAdsShowResult.Completed(placement)
-                    : HwAdsShowResult.ClosedNoReward(placement));
-            });
+            Show(placement, finished => _platform.ShowReward(placement, finished), completed);
         }
 
-        // ---------------------------------------------------------- interstitial
+        public bool IsInterstitialReady => _initialized && !_showInProgress && _platform.IsInterstitialReady;
 
-        public bool IsInterstitialReady
+        public void ShowInterstitial(Action<bool> closed = null) =>
+            ShowInterstitialWithResult(result => closed?.Invoke(result.code == HwAdsShowResultCode.ShownCompleted));
+
+        public void ShowInterstitialWithResult(Action<HwAdsShowResult> completed) =>
+            Show(string.Empty, _platform.ShowInterstitial, completed);
+
+        void Show(string placement, Action<Action<HwAdsShowResult>> start, Action<HwAdsShowResult> completed)
         {
-            get
+            if (!_initialized || _showInProgress)
             {
-                if (!_initialized)
+                completed?.Invoke(HwAdsShowResult.NotReady(placement));
+                return;
+            }
+
+            _showInProgress = true;
+            bool finished = false;
+            void Finish(HwAdsShowResult result)
+            {
+                if (finished)
+                    return;
+
+                finished = true;
+                _showInProgress = false;
+                var callback = completed;
+                completed = null;
+                try
                 {
-                    return false;
+                    callback?.Invoke(result);
                 }
-
-                return _platform.IsInterstitialReady;
+                catch (Exception exception)
+                {
+                    Debug.LogException(exception);
+                }
             }
-        }
 
-        public void ShowInterstitial(Action<bool> closed = null)
-        {
-            if (!Ready())
+            try
             {
-                closed?.Invoke(false);
-                return;
+                start(Finish);
             }
-
-            _platform.ShowInterstitial(closed);
+            catch (Exception exception)
+            {
+                Debug.LogError("[Jlyt.HwAds] Native ad invocation failed (" + exception.GetType().Name + ").");
+                Finish(HwAdsShowResult.Failed(placement));
+            }
         }
+
+        /// <summary>Firebase experiment value, or null when unavailable or unsupported.</summary>
+        public string GetFirebaseABTestValue() =>
+            _initialized ? _platform.GetFirebaseABTestValue() : null;
 
         // ------------------------------------------------- tracking / reporting
 
@@ -226,7 +221,7 @@ namespace Jlyt.HwAds
 
             if (fireOnce && !HwAdsLocalOnce.TryConsume(token))
             {
-                Debug.Log($"[Jlyt.HwAds] adjust token is one-shot and was already reported: {token}");
+                Debug.Log("[Jlyt.HwAds] One-shot Adjust event was already reported.");
                 return;
             }
 

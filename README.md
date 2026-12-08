@@ -17,6 +17,14 @@ Shared Unity package for the HW / GameBrain monetization SDK (AppLovin MAX based
 - `Editor/` — per-version dependency manifest, gradle template writer/diagnostics, native bridge installer,
   Android export patcher, iOS framework importer, iOS post-build (Info.plist / plist copy), one-click project setup menus.
 
+## Testing this checkout locally
+
+Point the host project's package dependency at this checkout and run **Install Native Bridges** before exporting. The managed runtime and the installed Java/Objective-C bridge must come from the same checkout.
+
+- `ShowRewardWithResult` and `ShowInterstitialWithResult` distinguish an unavailable ad, native failure and normal close. A failure can include a native stage and error code. Use `rewarded` to decide whether to grant a reward.
+- Only one presentation can be active at a time. On iOS, a rewarded playback failure completes the request immediately, but that format stays unavailable until the native close arrives. The upstream delegate has no presentation ID, so if it never sends a close, that format remains unavailable until the app restarts.
+- `GetFirebaseABTestValue()` returns the SDK's Firebase experiment value on Android and iOS, or null when it is unavailable.
+
 ## iOS 出包自动化（0.12.0+，可选）
 
 `Editor/HwIosPostProcessBuild.cs`（`IPostprocessBuildWithReport`，callbackOrder 300）在导出 Xcode 工程后，

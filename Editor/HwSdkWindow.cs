@@ -256,34 +256,24 @@ namespace Jlyt.HwAds.Editor
                 fix = "Player Settings → Android → Min API Level 设为 ≥ " + HwSdkVersions.MinSdkVersion,
             });
 
-            // Manifest requirements (from the official demo + Unity needs).
-            string manifest = SafeRead("Assets/Plugins/Android/AndroidManifest.xml");
-            foreach (var req in ManifestRequirements)
-            {
-                bool ok = manifest.Contains(req.Token);
-                g.items.Add(new CheckItem
-                {
-                    name = "AndroidManifest · " + req.Name,
-                    state = ok ? CheckState.Ok : CheckState.Missing,
-                    detail = ok ? "已包含" : "缺失",
-                    fix = "在 Assets/Plugins/Android/AndroidManifest.xml 中添加：" + req.Example,
-                });
-            }
-
-            // Per-project AdMob / Ad Manager App ID value (each game differs).
-            string admobId = HwAdmobIdWindow.ReadCurrentValue();
-            bool idOk = !string.IsNullOrEmpty(admobId) && !admobId.Contains("...") &&
-                        (admobId.StartsWith("ca-app-pub-") || admobId.StartsWith("pub-"));
+            var manifestIssues = HwAndroidManifestChecks.CollectIssues(HwAndroidManifestChecks.ManifestPath);
             g.items.Add(new CheckItem
             {
-                name = "AndroidManifest · AdMob APP_ID（每工程）",
-                state = idOk ? CheckState.Ok : CheckState.Warn,
-                detail = idOk ? "当前值：" + admobId
-                       : string.IsNullOrEmpty(admobId) ? "未设置"
-                       : "当前值：" + admobId + "（格式可疑或含占位符）",
-                fix = "用工具“设置 AdMob / Ad Manager App ID”填入本项目自己的 ID（AdMob 控制台→App ID）",
-                quickFixLabel = "设置",
-                quickFix = HwAdmobIdWindow.Open,
+                name = "AndroidManifest · 权限与应用 metadata",
+                state = manifestIssues.Count == 0 ? CheckState.Ok : CheckState.Missing,
+                detail = manifestIssues.Count == 0 ? "XML 校验通过" : string.Join("\n", manifestIssues),
+                fix = "按接入文档修正宿主 Manifest，广告 ID 和同意状态使用本项目配置。",
+            });
+
+            var crashlyticsIssues = HwCrashlyticsGradle.CollectIssues();
+            g.items.Add(new CheckItem
+            {
+                name = "Crashlytics Gradle 插件",
+                state = crashlyticsIssues.Count == 0 ? CheckState.Ok : CheckState.Missing,
+                detail = crashlyticsIssues.Count == 0 ? "根工程已声明，launcher 已应用" : string.Join("\n", crashlyticsIssues),
+                fix = "运行同步 Android Gradle 模板。",
+                quickFixLabel = "同步",
+                quickFix = RunSync,
             });
 
             // Per-project AppLovin SDK Key (launcherTemplate.gradle, applovin { apiKey }).
@@ -303,26 +293,6 @@ namespace Jlyt.HwAds.Editor
 
             return g;
         }
-
-        sealed class ManifestReq
-        {
-            public string Name;
-            public string Token;
-            public string Example;
-        }
-
-        static readonly ManifestReq[] ManifestRequirements =
-        {
-            new ManifestReq { Name = "权限 INTERNET", Token = "android.permission.INTERNET", Example = "<uses-permission android:name=\"android.permission.INTERNET\"/>" },
-            new ManifestReq { Name = "权限 ACCESS_NETWORK_STATE", Token = "android.permission.ACCESS_NETWORK_STATE", Example = "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\"/>" },
-            new ManifestReq { Name = "权限 READ_PHONE_STATE", Token = "android.permission.READ_PHONE_STATE", Example = "<uses-permission android:name=\"android.permission.READ_PHONE_STATE\"/>" },
-            new ManifestReq { Name = "权限 AD_ID (Android 12+)", Token = "com.google.android.gms.permission.AD_ID", Example = "<uses-permission android:name=\"com.google.android.gms.permission.AD_ID\"/>" },
-            new ManifestReq { Name = "networkSecurityConfig", Token = "networkSecurityConfig=\"@xml/network_security_config\"", Example = "application 上 android:networkSecurityConfig=\"@xml/network_security_config\"" },
-            new ManifestReq { Name = "gms version meta", Token = "com.google.android.gms.version", Example = "<meta-data android:name=\"com.google.android.gms.version\" android:value=\"@integer/google_play_services_version\"/>" },
-            new ManifestReq { Name = "ads APPLICATION_ID", Token = "com.google.android.gms.ads.APPLICATION_ID", Example = "<meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"ca-app-pub-...\"/>" },
-            new ManifestReq { Name = "AD_MANAGER_APP meta", Token = "com.google.android.gms.ads.AD_MANAGER_APP", Example = "<meta-data android:name=\"com.google.android.gms.ads.AD_MANAGER_APP\" android:value=\"true\"/>" },
-            new ManifestReq { Name = "AdActivity 组件", Token = "com.google.android.gms.ads.AdActivity", Example = "<activity android:name=\"com.google.android.gms.ads.AdActivity\" .../>" },
-        };
 
         CheckGroup BuildIosGroup()
         {
@@ -595,8 +565,9 @@ namespace Jlyt.HwAds.Editor
             HwGradleSync.SyncMainTemplate(out string mainLog);
             HwGradleSync.SyncSettingsTemplate(out string settingsLog);
             HwGradleSync.SyncBaseProjectTemplate(out string baseLog);
+            HwGradleSync.SyncLauncherTemplate(out string launcherLog);
             HwNativeBridgeInstaller.InstallAll(out string bridgeLog);
-            _lastLog = mainLog + "\n" + settingsLog + "\n" + baseLog + "\n" + bridgeLog;
+            _lastLog = mainLog + "\n" + settingsLog + "\n" + baseLog + "\n" + launcherLog + "\n" + bridgeLog;
             Debug.Log("[Jlyt.HwAds] " + _lastLog);
             RefreshAll();
         }

@@ -7,6 +7,15 @@
 
 ## Upstream version log (module changelog template)
 
+### Unreleased
+- Android diagnostics check Manifest permissions and application metadata by XML name and location. Gradle template sync installs the Crashlytics plugin for the root and launcher and preserves an existing version.
+- iOS export checks framework links on UnityFramework and checks dynamic framework copies and CodeSignOnCopy on the main app. Confirmed static archives only need a link.
+- Rewarded and interstitial presentation requests finish once. Structured results distinguish unavailable, failure, and close, and include native error details when available.
+- Android retains at most one listener per format and releases its business callback on completion. iOS tags native messages with a request ID and drains late close callbacks after playback failure before accepting another request of the same format.
+- Added Android/iOS Firebase experiment lookup via `GetFirebaseABTestValue()`. Unsupported platforms or an unset experiment return null.
+- Removed raw purchase, Adjust, Firebase event parameters, and user IDs from bridge logs.
+- Reinstall the native bridges when testing this checkout. The managed and native bridge files must be updated together.
+
 ### 0.12.0 — 2026-12-07
 - iOS 出包自动化补齐官方文档 §6.2/§6.3/§6.4：
   - 确保主 Target 与 UnityFramework 的 `OTHER_LDFLAGS` 含 `-ObjC`；

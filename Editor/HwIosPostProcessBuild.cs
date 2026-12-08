@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEditor.Build;
@@ -130,7 +131,7 @@ namespace Jlyt.HwAds.Editor
 
             if (cfg.verifyEmbeddedFrameworks)
             {
-                VerifyEmbeddedFrameworks(projectPath, log);
+                VerifyTargetPhases(projectPath, cfg.addSystemFrameworks, log);
             }
 
             Debug.Log("[Jlyt.HwAds] iOS post-build applied (" + cfg.GetType().Name + "):\n" + string.Join("\n", log.ToArray()));
@@ -149,7 +150,6 @@ namespace Jlyt.HwAds.Editor
             project.ReadFromFile(pbxPath);
             string mainTarget = project.GetUnityMainTargetGuid();
             string frameworkTarget = project.GetUnityFrameworkTargetGuid();
-            string pbxText = File.ReadAllText(pbxPath);
 
             bool changed = false;
             if (cfg.ensureObjCLinkerFlag)
@@ -166,7 +166,7 @@ namespace Jlyt.HwAds.Editor
 
             if (cfg.addSystemFrameworks)
             {
-                int added = AddMissingSystemLibraries(project, frameworkTarget, pbxText, log);
+                int added = AddMissingSystemLibraries(project, frameworkTarget, log);
                 changed |= added > 0;
             }
 
@@ -193,18 +193,18 @@ namespace Jlyt.HwAds.Editor
             return true;
         }
 
-        static int AddMissingSystemLibraries(PBXProject project, string targetGuid, string pbxText, List<string> log)
+        static int AddMissingSystemLibraries(PBXProject project, string targetGuid, List<string> log)
         {
             if (string.IsNullOrEmpty(targetGuid))
             {
                 return 0;
             }
 
+            var phases = new HwXcodeBuildPhases(project);
             int added = 0;
             foreach (string name in SystemFrameworks)
             {
-                // The text check also covers frameworks already referenced by another target.
-                if (pbxText.Contains(name) || project.ContainsFramework(targetGuid, name))
+                if (phases.IsLinked(targetGuid, name))
                 {
                     continue;
                 }
@@ -216,12 +216,16 @@ namespace Jlyt.HwAds.Editor
 
             foreach (string name in SystemLibraries)
             {
-                if (pbxText.Contains(name) || project.ContainsFramework(targetGuid, name))
+                if (phases.IsLinked(targetGuid, name))
                 {
                     continue;
                 }
 
-                project.AddFrameworkToProject(targetGuid, name, false);
+                string sdkPath = "usr/lib/" + name;
+                string guid = project.FindFileGuidByRealPath(sdkPath, PBXSourceTree.Sdk);
+                if (string.IsNullOrEmpty(guid))
+                    guid = project.AddFile(sdkPath, "Frameworks/" + name, PBXSourceTree.Sdk);
+                project.AddFileToBuild(targetGuid, guid);
                 log.Add("Xcode: linked " + name);
                 added++;
             }
@@ -242,48 +246,113 @@ namespace Jlyt.HwAds.Editor
                    name == "AppTrackingTransparency.framework";
         }
 
-        static void VerifyEmbeddedFrameworks(string projectPath, List<string> log)
+        static void VerifyTargetPhases(string projectPath, bool checkSystemLinks, List<string> log)
         {
             string pbxPath = PBXProject.GetPBXProjectPath(projectPath);
             if (!File.Exists(pbxPath))
-            {
                 return;
+
+            var issues = CollectTargetPhaseIssues(pbxPath, checkSystemLinks);
+            foreach (string issue in issues)
+            {
+                log.Add("WARNING: " + issue);
+                Debug.LogWarning("[Jlyt.HwAds] " + issue);
             }
 
-            string text = File.ReadAllText(pbxPath);
-            var missing = new List<string>();
-            int present = 0;
-            foreach (string name in DocumentedDynamicFrameworks)
+            if (issues.Count == 0)
+                log.Add("Xcode: target Link / Embed & Sign checks passed for present HWSDK frameworks");
+        }
+
+        public static List<string> CollectTargetPhaseIssues(string pbxPath, bool checkSystemLinks = true)
+        {
+            var project = new PBXProject();
+            project.ReadFromFile(pbxPath);
+            var phases = new HwXcodeBuildPhases(project);
+            string app = project.GetUnityMainTargetGuid();
+            string unity = project.GetUnityFrameworkTargetGuid();
+            var issues = new List<string>();
+            string exportRoot = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(pbxPath)));
+            var sourcePaths = project.GetRealPathsOfAllFiles(PBXSourceTree.Source);
+
+            if (checkSystemLinks)
             {
-                // Skip frameworks that are not part of the imported SDK version.
-                if (!text.Contains(name))
+                foreach (string name in SystemFrameworks.Concat(SystemLibraries))
                 {
+                    if (!phases.IsLinked(unity, name))
+                        issues.Add("UnityFramework does not link " + name + ".");
+                }
+            }
+
+            foreach (string name in DocumentedDynamicFrameworks.Where(phases.HasReference))
+            {
+                if (!phases.IsLinked(unity, name))
+                    issues.Add("UnityFramework does not link " + name + ".");
+
+                // Some releases ship a static variant of a documented framework.
+                var paths = sourcePaths.Where(path => Path.GetFileName(path) == name).ToArray();
+                if (paths.Length > 0 && paths.All(path => IsStaticFramework(Path.Combine(exportRoot, path))))
                     continue;
-                }
 
-                present++;
-                if (!text.Contains(name + " in Embed Frameworks"))
+                bool[] signed = phases.EmbeddedSignFlags(app, name).ToArray();
+                if (signed.Length == 0)
+                    issues.Add("Unity-iPhone does not embed " + name + " in its Frameworks destination.");
+                else if (signed.Length != 1 || !signed[0])
+                    issues.Add("Unity-iPhone must embed " + name + " once with CodeSignOnCopy.");
+            }
+            return issues;
+        }
+
+        static bool IsStaticFramework(string folder)
+        {
+            string binary = Path.Combine(folder, Path.GetFileNameWithoutExtension(folder));
+            if (!File.Exists(binary))
+                return false;
+
+            try
+            {
+                using var reader = new BinaryReader(File.OpenRead(binary));
+                if (IsArchive(reader, 0))
+                    return true;
+
+                // A universal static framework contains an ar archive in every slice.
+                reader.BaseStream.Position = 0;
+                uint magic = ReadBigEndian(reader);
+                if (magic != 0xcafebabe && magic != 0xcafebabf)
+                    return false;
+
+                bool fat64 = magic == 0xcafebabf;
+                uint count = ReadBigEndian(reader);
+                int entrySize = fat64 ? 32 : 20;
+                if (count == 0 || count > (reader.BaseStream.Length - 8) / entrySize)
+                    return false;
+
+                for (int i = 0; i < count; i++)
                 {
-                    missing.Add(name);
+                    reader.BaseStream.Position = 16L + i * (long)entrySize;
+                    long offset = ReadBigEndian(reader);
+                    if (fat64)
+                        offset = (offset << 32) | ReadBigEndian(reader);
+                    if (!IsArchive(reader, offset))
+                        return false;
                 }
+                return true;
             }
-
-            if (present == 0)
+            catch (IOException)
             {
-                log.Add("Embed Frameworks: no documented dynamic frameworks present in this project (skipped)");
-                return;
+                return false;
             }
+        }
 
-            if (missing.Count == 0)
-            {
-                log.Add("Embed Frameworks: all " + present + " documented dynamic frameworks are embedded");
-                return;
-            }
+        static uint ReadBigEndian(BinaryReader reader) =>
+            ((uint)reader.ReadByte() << 24) | ((uint)reader.ReadByte() << 16) |
+            ((uint)reader.ReadByte() << 8) | reader.ReadByte();
 
-            string message = "Dynamic frameworks missing from Embed Frameworks: " + string.Join(", ", missing.ToArray()) +
-                             ". Check the framework .meta (AddToEmbeddedBinaries) / Unity iOS plugin import.";
-            log.Add("WARNING: " + message);
-            Debug.LogWarning("[Jlyt.HwAds] " + message);
+        static bool IsArchive(BinaryReader reader, long offset)
+        {
+            if (offset < 0 || offset > reader.BaseStream.Length - 8)
+                return false;
+            reader.BaseStream.Position = offset;
+            return Encoding.ASCII.GetString(reader.ReadBytes(8)) == "!<arch>\n";
         }
 
         /// <summary>Info.plist only, used by the post-build step and by tests.</summary>

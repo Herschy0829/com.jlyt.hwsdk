@@ -339,11 +339,15 @@ namespace Jlyt.HwAds.Editor
             return SyncTemplateFile(BaseProjectTemplatePath, () =>
             {
                 string original = File.ReadAllText(BaseProjectTemplatePath);
-                return SyncBaseProjectTemplateContent(original);
+                return HwCrashlyticsGradle.EnsureRootPlugin(SyncBaseProjectTemplateContent(original) ?? original);
             }, out log);
         }
 
-public static bool SyncMainTemplate(out string log)
+        public static bool SyncLauncherTemplate(out string log) =>
+            SyncTemplateFile(HwCrashlyticsGradle.LauncherPath,
+                () => HwCrashlyticsGradle.EnsureLauncherPlugin(File.ReadAllText(HwCrashlyticsGradle.LauncherPath)), out log);
+
+        public static bool SyncMainTemplate(out string log)
         {
             var lines = HwSdkVersions.MainDependenciesBlock().ToList();
             return SyncTemplateFile(MainTemplatePath, () =>
